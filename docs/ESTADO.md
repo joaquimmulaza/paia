@@ -7,7 +7,8 @@
 ## Agora
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
-- **Tarefa seguinte:** escrever o plano do F3 em `docs/superpowers/plans/` (skill `superpowers:writing-plans`). A primeira tarefa do plano é desenhar no canvas as peças em falta (secção 6 do desenho) e pedir a aprovação do responsável antes de as construir.
+- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), por rever pelo responsável.
+- **Tarefa seguinte:** depois da revisão do plano, a Task 1 (desenhos em falta no canvas, a aprovar pelo responsável) e, em paralelo, a Task 2 (esquema dos pedidos). As Tasks 7 a 11 (ecrãs) só começam com os desenhos aprovados.
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -36,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Desenho aprovado; plano por escrever | `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md` |
+| F3 · Pedidos         | Plano escrito, por rever | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
