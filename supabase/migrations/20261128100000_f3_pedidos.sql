@@ -1,0 +1,540 @@
+-- F3 · Pedidos: carrinho no servidor, checkout com um pedido por loja, ciclo
+-- do pedido, acordo de local e notificações na aplicação.
+-- Tudo o que muda pedidos passa por RPCs SECURITY DEFINER (secções seguintes);
+-- o cliente não tem grants de escrita em nenhuma tabela nova e só lê
+-- diretamente cart_items e notifications (as próprias linhas). Esta migração
+-- só acrescenta; as do F0 ao F2 ficam como estão.
+--
+-- Secções:
+--   1. Tipos e tabelas (Task 2)
+--   2. Carrinho, RLS, grants e Realtime (Task 2)
+--   (as tarefas 3 a 5 acrescentam as secções 3 e seguintes no fim do ficheiro)
+
+-- ---------------------------------------------------------------------------
+-- 1. Tipos e tabelas.
+--    * Colunas do desenho técnico §6, com preferred_at / time_at
+--      (timestamptz nulo = «O mais cedo possível») em vez de texto.
+--    * Os CHECK guardam as invariantes do §6 e a coerência entre o estado e
+--      as colunas de cada estado; são a última barreira (as RPCs validam a
+--      entrada antes e dão erros P0001 próprios).
+--    * Os textos gravados já vêm normalizados pelas RPCs: sem espaços nas
+--      pontas, com pelo menos um carácter visível e sem caracteres de
+--      controlo (as observações e mensagens aceitam \n).
+--    * FKs: cascade só em cart_items (produto e perfil), order_items e
+--      order_delivery_details (partes do pedido) e notifications; restrict
+--      no resto. O histórico (delivery_proposals, order_events) nunca é
+--      apagado em cascata. Cada FK tem um índice cuja primeira coluna é a
+--      da FK.
+--    * delivery_proposals e order_events são só de acrescentar e usam
+--      bigint identity (internos). notifications usa uuid porque o id vai ao
+--      cliente (cursor e mark_notifications_read).
+-- ---------------------------------------------------------------------------
+create type public.order_status as enum (
+  'pending_seller', 'accepted', 'ready_for_handover', 'delivered', 'completed', 'rejected', 'cancelled');
+create type public.delivery_mode as enum ('classroom', 'meeting_point', 'arrange');
+create type public.agreement_status as enum ('buyer_proposed', 'seller_counter', 'agreed');
+create type public.order_party as enum ('buyer', 'seller');
+create type public.order_actor as enum ('buyer', 'seller', 'admin', 'system');
+create type public.seller_cancel_reason as enum ('buyer_no_show', 'buyer_gave_up');
+create type public.completed_by as enum ('buyer', 'auto');
+create type public.notification_type as enum (
+  'order_new', 'order_accepted', 'order_rejected', 'order_cancelled', 'location_proposed', 'location_agreed',
+  'order_ready', 'order_delivered', 'order_completed', 'store_approved', 'store_rejected');
+
+-- Carrinho no servidor (vários aparelhos). Uma linha por produto. A
+-- quantidade fica entre 1 e 99; o stock volta a ser validado no checkout.
+create table public.cart_items (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  product_id uuid not null references public.products (id) on delete cascade,
+  quantity integer not null check (quantity between 1 and 99),
+  added_at timestamptz not null default now(),
+  primary key (user_id, product_id)
+);
+create index cart_items_product_id_idx on public.cart_items (product_id);
+
+-- Um checkout: junta os pedidos (um por loja) criados de uma vez. O
+-- request_id, gerado pelo cliente, torna o checkout idempotente.
+create table public.checkout_groups (
+  id uuid primary key default gen_random_uuid(),
+  buyer_id uuid not null references public.profiles (id) on delete restrict,
+  request_id uuid not null,
+  created_at timestamptz not null default now(),
+  constraint checkout_groups_buyer_id_request_id_key unique (buyer_id, request_id),
+  -- Alvo da FK composta de orders: o comprador do pedido é o do grupo.
+  constraint checkout_groups_id_buyer_id_key unique (id, buyer_id)
+);
+-- Serve o limite de checkouts por hora.
+create index checkout_groups_buyer_id_created_at_idx on public.checkout_groups (buyer_id, created_at);
+
+create table public.orders (
+  id uuid primary key default gen_random_uuid(),
+  -- 6 caracteres sem 0, O, 1, I nem L.
+  code char(6) not null unique check (code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$'),
+  checkout_group_id uuid not null,
+  buyer_id uuid not null references public.profiles (id) on delete restrict,
+  store_id uuid not null references public.stores (id) on delete restrict,
+  -- Primeiro nome e inicial («Marta S.»), copiado na criação: o único dado
+  -- do comprador que o vendedor vê antes de aceitar.
+  buyer_display_name text not null
+    check (
+      buyer_display_name = btrim(buyer_display_name) and buyer_display_name ~ '[^[:space:]]'
+      and buyer_display_name !~ '[[:cntrl:]]' and char_length(buyer_display_name) <= 124
+    ),
+  status public.order_status not null default 'pending_seller',
+  total_kz integer not null check (total_kz > 0),
+  accepted_at timestamptz null,
+  ready_at timestamptz null,
+  delivered_at timestamptz null,
+  completed_at timestamptz null,
+  completed_by public.completed_by null,
+  cancelled_at timestamptz null,
+  cancelled_by public.order_party null,
+  cancel_reason_code public.seller_cancel_reason null,
+  -- Texto livre do motivo do cancelamento (comprador ou vendedor).
+  cancel_reason_text text null
+    check (
+      cancel_reason_text = btrim(cancel_reason_text, E' \n') and cancel_reason_text ~ '[^[:space:]]'
+      and translate(cancel_reason_text, E'\n', '') !~ '[[:cntrl:]]' and char_length(cancel_reason_text) <= 280
+    ),
+  rejected_reason text null
+    check (
+      rejected_reason = btrim(rejected_reason, E' \n') and rejected_reason ~ '[^[:space:]]'
+      and translate(rejected_reason, E'\n', '') !~ '[[:cntrl:]]' and char_length(rejected_reason) <= 280
+    ),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  -- O comprador do pedido é o do grupo de checkout.
+  constraint orders_checkout_group_buyer_fkey foreign key (checkout_group_id, buyer_id)
+    references public.checkout_groups (id, buyer_id) on delete restrict,
+  -- Um pedido por loja em cada checkout (serve também a FK composta).
+  constraint orders_checkout_group_id_store_id_key unique (checkout_group_id, store_id),
+  -- Aceite ou posterior tem accepted_at; pending_seller e rejected nunca
+  -- foram aceites. Um cancelado pode ter sido aceite ou não.
+  constraint orders_accepted_recorded check (
+    (status in ('accepted', 'ready_for_handover', 'delivered', 'completed') and accepted_at is not null)
+    or (status in ('pending_seller', 'rejected') and accepted_at is null)
+    or status = 'cancelled'),
+  constraint orders_ready_recorded check (
+    status not in ('ready_for_handover', 'delivered', 'completed') or ready_at is not null),
+  constraint orders_delivered_recorded check (
+    status not in ('delivered', 'completed') or delivered_at is not null),
+  -- Concluído se e só se tem data e autor da conclusão.
+  constraint orders_completed_recorded check (
+    (status = 'completed') = (completed_at is not null)
+    and (status = 'completed') = (completed_by is not null)),
+  -- Cancelado se e só se tem data e autor do cancelamento.
+  constraint orders_cancelled_recorded check (
+    (status = 'cancelled') = (cancelled_at is not null)
+    and (status = 'cancelled') = (cancelled_by is not null)),
+  -- O código do motivo existe se e só se foi o vendedor a cancelar.
+  constraint orders_cancel_reason_code_consistent check (
+    (cancelled_by is not distinct from 'seller') = (cancel_reason_code is not null)),
+  constraint orders_cancel_reason_text_consistent check (status = 'cancelled' or cancel_reason_text is null),
+  constraint orders_rejected_reason_consistent check (status = 'rejected' or rejected_reason is null)
+);
+create index orders_buyer_id_created_at_idx on public.orders (buyer_id, created_at desc, id desc);
+create index orders_store_id_status_created_at_idx on public.orders (store_id, status, created_at desc, id desc);
+-- A conclusão automática procura os entregues há mais de 2 dias.
+create index orders_delivered_at_idx on public.orders (delivered_at) where status = 'delivered';
+
+-- Linhas do pedido: o nome e o preço são uma cópia do momento da compra.
+create table public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  -- restrict: um produto já pedido não se apaga (trigger
+  -- prevent_delete_ordered_product, com PRODUCT_HAS_ORDERS).
+  product_id uuid not null references public.products (id) on delete restrict,
+  product_name text not null
+    check (
+      product_name = btrim(product_name) and product_name ~ '[^[:space:]]' and product_name !~ '[[:cntrl:]]'
+      and char_length(product_name) between 1 and 80
+    ),
+  unit_price_kz integer not null check (unit_price_kz > 0),
+  quantity integer not null check (quantity between 1 and 99),
+  constraint order_items_order_id_product_id_key unique (order_id, product_id)
+);
+create index order_items_product_id_idx on public.order_items (product_id);
+
+-- Local por modalidade, partilhado pelo estado atual e pelas propostas:
+--   classroom: bloco e sala (até 40), sem ponto de encontro;
+--   meeting_point: ponto de encontro (até 120), sem bloco nem sala;
+--   arrange: sem local.
+-- O estado atual do acordo de local de cada pedido.
+create table public.order_delivery_details (
+  order_id uuid primary key references public.orders (id) on delete cascade,
+  mode public.delivery_mode not null,
+  building text null
+    check (building = btrim(building) and building ~ '[^[:space:]]' and building !~ '[[:cntrl:]]'
+           and char_length(building) <= 40),
+  room text null
+    check (room = btrim(room) and room ~ '[^[:space:]]' and room !~ '[[:cntrl:]]' and char_length(room) <= 40),
+  meeting_point text null
+    check (meeting_point = btrim(meeting_point) and meeting_point ~ '[^[:space:]]'
+           and meeting_point !~ '[[:cntrl:]]' and char_length(meeting_point) <= 120),
+  -- Nulo = «O mais cedo possível».
+  preferred_at timestamptz null,
+  notes text null
+    check (
+      notes = btrim(notes, E' \n') and notes ~ '[^[:space:]]'
+      and translate(notes, E'\n', '') !~ '[[:cntrl:]]' and char_length(notes) <= 280
+    ),
+  agreement_status public.agreement_status not null default 'buyer_proposed',
+  agreed_at timestamptz null,
+  updated_at timestamptz not null default now(),
+  constraint order_delivery_details_location_by_mode check (
+    case mode
+      when 'classroom' then building is not null and room is not null and meeting_point is null
+      when 'meeting_point' then meeting_point is not null and building is null and room is null
+      else building is null and room is null and meeting_point is null
+    end),
+  constraint order_delivery_details_agreed_recorded check (agreement_status <> 'agreed' or agreed_at is not null)
+);
+
+-- Histórico das propostas e contrapropostas de local. Só acrescenta.
+create table public.delivery_proposals (
+  id bigint generated always as identity primary key,
+  order_id uuid not null references public.orders (id) on delete restrict,
+  by_role public.order_party not null,
+  mode public.delivery_mode not null,
+  building text null
+    check (building = btrim(building) and building ~ '[^[:space:]]' and building !~ '[[:cntrl:]]'
+           and char_length(building) <= 40),
+  room text null
+    check (room = btrim(room) and room ~ '[^[:space:]]' and room !~ '[[:cntrl:]]' and char_length(room) <= 40),
+  meeting_point text null
+    check (meeting_point = btrim(meeting_point) and meeting_point ~ '[^[:space:]]'
+           and meeting_point !~ '[[:cntrl:]]' and char_length(meeting_point) <= 120),
+  -- Nulo = «O mais cedo possível».
+  time_at timestamptz null,
+  message text null
+    check (
+      message = btrim(message, E' \n') and message ~ '[^[:space:]]'
+      and translate(message, E'\n', '') !~ '[[:cntrl:]]' and char_length(message) <= 280
+    ),
+  created_at timestamptz not null default now(),
+  constraint delivery_proposals_location_by_mode check (
+    case mode
+      when 'classroom' then building is not null and room is not null and meeting_point is null
+      when 'meeting_point' then meeting_point is not null and building is null and room is null
+      else building is null and room is null and meeting_point is null
+    end)
+);
+-- Serve «a última proposta» e a lista por ordem.
+create index delivery_proposals_order_id_created_at_idx on public.delivery_proposals (order_id, created_at, id);
+
+-- Registo de todas as alterações de um pedido. Só acrescenta.
+create table public.order_events (
+  id bigint generated always as identity primary key,
+  order_id uuid not null references public.orders (id) on delete restrict,
+  -- Nulo só quando é o sistema (conclusão automática).
+  actor_id uuid null references public.profiles (id) on delete restrict,
+  actor_role public.order_actor not null,
+  type text not null check (type ~ '^[a-z][a-z_]{0,39}$'),
+  from_status public.order_status null,
+  to_status public.order_status null,
+  data jsonb not null default '{}' check (jsonb_typeof(data) = 'object'),
+  created_at timestamptz not null default now(),
+  constraint order_events_actor_consistent check ((actor_role = 'system') = (actor_id is null))
+);
+create index order_events_order_id_created_at_idx on public.order_events (order_id, created_at, id);
+create index order_events_actor_id_idx on public.order_events (actor_id);
+
+-- Notificações na aplicação. Sem título nem corpo: o cliente faz o texto a
+-- partir do tipo (e do pedido ou da loja). As de pedido apontam para o
+-- pedido; as de loja, para a loja.
+create table public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  type public.notification_type not null,
+  order_id uuid null references public.orders (id) on delete cascade,
+  store_id uuid null references public.stores (id) on delete cascade,
+  read_at timestamptz null,
+  created_at timestamptz not null default now(),
+  constraint notifications_target_by_type check (
+    case
+      when type in ('store_approved', 'store_rejected') then store_id is not null and order_id is null
+      else order_id is not null
+    end)
+);
+-- Lista por cursor (created_at, id) e contagem das não lidas.
+create index notifications_user_id_created_at_idx on public.notifications (user_id, created_at desc, id desc);
+create index notifications_user_id_unread_idx on public.notifications (user_id) where read_at is null;
+create index notifications_order_id_idx on public.notifications (order_id);
+create index notifications_store_id_idx on public.notifications (store_id);
+
+create trigger set_updated_at
+  before update on public.orders
+  for each row execute function private.set_updated_at();
+
+create trigger set_updated_at
+  before update on public.order_delivery_details
+  for each row execute function private.set_updated_at();
+
+-- Um produto que já foi pedido não se apaga (deixa de estar publicado):
+-- PRODUCT_HAS_ORDERS, com o id do produto em detail, em vez do 23503 da FK
+-- restrict de order_items. SECURITY DEFINER porque o vendedor não lê
+-- order_items; só procura o id e não revela mais nada.
+create function private.prevent_delete_ordered_product()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from public.order_items i where i.product_id = old.id) then
+    raise exception using errcode = 'P0001', message = 'PRODUCT_HAS_ORDERS', detail = old.id::text;
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function private.prevent_delete_ordered_product() from public, anon, authenticated;
+
+create trigger prevent_delete_ordered_product
+  before delete on public.products
+  for each row execute function private.prevent_delete_ordered_product();
+
+-- ---------------------------------------------------------------------------
+-- 2. Carrinho, RLS, grants e Realtime.
+--    * RLS ligada em todas as tabelas novas. Só cart_items e notifications
+--      têm política: SELECT das próprias linhas, para authenticated. O resto
+--      lê-se e escreve-se só pelas RPCs (SECURITY DEFINER).
+--    * anon sem nenhum grant. authenticated só com SELECT, por coluna, em
+--      cart_items e notifications (read_at muda por RPC, na secção das
+--      notificações). O service_role recebe ALL pelos privilégios por
+--      omissão do Supabase: tira-se tudo e dá-se só o que cada tabela
+--      precisa; o histórico (delivery_proposals, order_events) só lê e
+--      acrescenta.
+--    * notifications entra na publicação supabase_realtime: o cliente
+--      subscreve com o filtro user_id = eq.<uid> e as RLS aplicam-se.
+--    * RPCs do carrinho: SECURITY DEFINER, search_path vazio, executáveis só
+--      por authenticated; a conta vem sempre de auth.uid(). Qualquer vínculo
+--      compra (não só estudantes).
+--    * Erros (P0001; o produto em detail): NOT_AUTHENTICATED,
+--      INVALID_QUANTITY (fora de 1..99, também na soma), PRODUCT_UNAVAILABLE
+--      (não listado no catálogo, ou não existe), OWN_STORE (produto da loja
+--      da própria conta) e OUT_OF_STOCK (quantidade nova acima do stock).
+--      A entrada é validada antes da escrita, para nenhum 23514 cru chegar
+--      ao cliente.
+-- ---------------------------------------------------------------------------
+alter table public.cart_items enable row level security;
+alter table public.checkout_groups enable row level security;
+alter table public.orders enable row level security;
+alter table public.order_items enable row level security;
+alter table public.order_delivery_details enable row level security;
+alter table public.delivery_proposals enable row level security;
+alter table public.order_events enable row level security;
+alter table public.notifications enable row level security;
+
+revoke all on public.cart_items, public.checkout_groups, public.orders, public.order_items,
+  public.order_delivery_details, public.delivery_proposals, public.order_events, public.notifications
+  from public, anon, authenticated, service_role;
+
+create policy cart_items_select_own on public.cart_items
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+grant select (user_id, product_id, quantity, added_at) on public.cart_items to authenticated;
+
+create policy notifications_select_own on public.notifications
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+grant select (id, user_id, type, order_id, store_id, read_at, created_at) on public.notifications to authenticated;
+
+grant select, insert, update, delete on public.cart_items to service_role;
+grant select, insert on public.checkout_groups to service_role;
+grant select, insert, update on public.orders to service_role;
+grant select, insert on public.order_items to service_role;
+grant select, insert, update on public.order_delivery_details to service_role;
+grant select, insert on public.delivery_proposals to service_role;
+grant select, insert on public.order_events to service_role;
+grant select, insert, update, delete on public.notifications to service_role;
+
+alter publication supabase_realtime add table public.notifications;
+
+-- Conta autenticada (qualquer vínculo). Devolve auth.uid().
+create function private.require_user()
+returns uuid
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception using errcode = 'P0001', message = 'NOT_AUTHENTICATED';
+  end if;
+  return v_uid;
+end;
+$$;
+revoke execute on function private.require_user() from public, anon, authenticated;
+
+-- O produto pode entrar no carrinho de p_uid com a quantidade p_quantity:
+-- listado no catálogo (PRODUCT_UNAVAILABLE), de outra loja (OWN_STORE) e com
+-- stock para p_quantity (OUT_OF_STOCK). Não bloqueia o produto: o carrinho
+-- é indicativo e o checkout volta a validar tudo com o produto bloqueado.
+create function private.check_cart_product(p_uid uuid, p_product_id uuid, p_quantity integer)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_stock integer;
+  v_owner uuid;
+begin
+  if not public.is_listed_product(p_product_id) then
+    raise exception using errcode = 'P0001', message = 'PRODUCT_UNAVAILABLE', detail = p_product_id::text;
+  end if;
+
+  select p.stock, s.owner_id into v_stock, v_owner
+    from public.products p
+    join public.stores s on s.id = p.store_id
+   where p.id = p_product_id;
+
+  if v_owner = p_uid then
+    raise exception using errcode = 'P0001', message = 'OWN_STORE', detail = p_product_id::text;
+  end if;
+  if p_quantity > v_stock then
+    raise exception using errcode = 'P0001', message = 'OUT_OF_STOCK', detail = p_product_id::text;
+  end if;
+end;
+$$;
+revoke execute on function private.check_cart_product(uuid, uuid, integer) from public, anon, authenticated;
+
+-- Junta p_quantity à linha do produto (ou cria-a). Devolve a quantidade nova.
+-- * p_quantity e a soma ficam entre 1 e 99 (INVALID_QUANTITY).
+-- * Concorrência: a linha existente fica FOR UPDATE antes de somar; duas
+--   chamadas ao mesmo tempo para uma linha nova não dão 23505 (a segunda
+--   espera pelo INSERT da primeira e soma).
+create function public.add_to_cart(p_product_id uuid, p_quantity integer default 1)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_old integer;
+  v_new integer;
+begin
+  if p_quantity is null or p_quantity not between 1 and 99 then
+    raise exception using errcode = 'P0001', message = 'INVALID_QUANTITY';
+  end if;
+
+  loop
+    select c.quantity into v_old
+      from public.cart_items c
+     where c.user_id = v_uid and c.product_id = p_product_id
+       for update;
+
+    if found then
+      v_new := v_old + p_quantity;
+      if v_new > 99 then
+        raise exception using errcode = 'P0001', message = 'INVALID_QUANTITY';
+      end if;
+      perform private.check_cart_product(v_uid, p_product_id, v_new);
+      update public.cart_items c
+         set quantity = v_new
+       where c.user_id = v_uid and c.product_id = p_product_id;
+      return v_new;
+    end if;
+
+    perform private.check_cart_product(v_uid, p_product_id, p_quantity);
+    insert into public.cart_items (user_id, product_id, quantity)
+    values (v_uid, p_product_id, p_quantity)
+    on conflict (user_id, product_id) do nothing;
+    if found then
+      return p_quantity;
+    end if;
+    -- Outra chamada criou a linha entretanto: volta a ler e soma.
+  end loop;
+end;
+$$;
+revoke execute on function public.add_to_cart(uuid, integer) from public, anon, authenticated;
+grant execute on function public.add_to_cart(uuid, integer) to authenticated;
+
+-- Fixa a quantidade da linha (cria-a se não existir). 0 apaga a linha, sem
+-- validar o produto (serve para tirar um produto que deixou de estar à
+-- venda). Fora de 0..99 dá INVALID_QUANTITY.
+create function public.set_cart_quantity(p_product_id uuid, p_quantity integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+begin
+  if p_quantity is null or p_quantity not between 0 and 99 then
+    raise exception using errcode = 'P0001', message = 'INVALID_QUANTITY';
+  end if;
+
+  if p_quantity = 0 then
+    delete from public.cart_items c where c.user_id = v_uid and c.product_id = p_product_id;
+    return;
+  end if;
+
+  perform private.check_cart_product(v_uid, p_product_id, p_quantity);
+  insert into public.cart_items (user_id, product_id, quantity)
+  values (v_uid, p_product_id, p_quantity)
+  on conflict (user_id, product_id) do update set quantity = excluded.quantity;
+end;
+$$;
+revoke execute on function public.set_cart_quantity(uuid, integer) from public, anon, authenticated;
+grant execute on function public.set_cart_quantity(uuid, integer) to authenticated;
+
+-- Tira o produto do carrinho. Idempotente.
+create function public.remove_from_cart(p_product_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+begin
+  delete from public.cart_items c where c.user_id = v_uid and c.product_id = p_product_id;
+end;
+$$;
+revoke execute on function public.remove_from_cart(uuid) from public, anon, authenticated;
+grant execute on function public.remove_from_cart(uuid) to authenticated;
+
+-- O carrinho da conta, com o estado atual de cada produto, por loja
+-- (store_name, depois store_id) e por ordem de entrada.
+-- * available: o produto está à venda no catálogo (is_listed_product). Um
+--   produto que deixou de estar à venda continua na lista, com o nome, o
+--   preço e a loja que a conta já viu, para o C07 o marcar.
+-- * unit_price_kz e stock são os atuais; o checkout compara o total.
+-- * Nunca devolve owner_id nem nada da loja além do nome e do endereço.
+create function public.get_my_cart()
+returns table (
+  product_id uuid,
+  product_name text,
+  unit_price_kz integer,
+  stock integer,
+  quantity integer,
+  main_image_path text,
+  store_id uuid,
+  store_name text,
+  store_slug text,
+  available boolean,
+  added_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.name, p.price_kz, p.stock, c.quantity,
+         (select i.path from public.product_images i where i.product_id = p.id and i.position = 0),
+         s.id, s.name, s.slug,
+         public.is_listed_product(p.id),
+         c.added_at
+    from public.cart_items c
+    join public.products p on p.id = c.product_id
+    join public.stores s on s.id = p.store_id
+   where c.user_id = (select auth.uid())
+   order by s.name, s.id, c.added_at, p.id;
+$$;
+revoke execute on function public.get_my_cart() from public, anon, authenticated;
+grant execute on function public.get_my_cart() to authenticated;
