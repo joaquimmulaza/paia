@@ -7,8 +7,8 @@
 ## Agora
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
-- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), por rever pelo responsável.
-- **Tarefa seguinte:** depois da revisão do plano, a Task 1 (desenhos em falta no canvas, a aprovar pelo responsável) e, em paralelo, a Task 2 (esquema dos pedidos). As Tasks 7 a 11 (ecrãs) só começam com os desenhos aprovados.
+- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
+- **Tarefa seguinte:** Task 2 (esquema dos pedidos, carrinho e RLS).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Plano escrito, por rever | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Task 1 feita) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -78,6 +78,12 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | Estados, avisos e ligação «Administração» desenhados (A07b, A07c, K03b) e alinhados | `f7c4cf4` |
 
 Última verificação completa: `npm run verify` com os 10 passos a passar: 476 testes Vitest, 344 pgTAP e 13 ponta a ponta, com axe sem violações.
+
+### F3 · Pedidos (branch `claude/serene-cannon-ahzxid`, em curso)
+
+| Tarefa | Commits |
+| --- | --- |
+| 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
 
