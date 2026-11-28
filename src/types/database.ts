@@ -255,28 +255,28 @@ isOneToOne: false
                   ]
                 },"order_items": {
                   Row: {
-                    "id": string,"order_id": string,"product_id": string,"product_name": string,"quantity": number,"unit_price_kz": number
+                    "id": string,"order_id": string,"product_id": string,"product_name": string,"quantity": number,"store_id": string,"unit_price_kz": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"order_id": string,"product_id": string,"product_name": string,"quantity": number,"unit_price_kz": number
+                    "id"?: string,"order_id": string,"product_id": string,"product_name": string,"quantity": number,"store_id": string,"unit_price_kz": number
                   }
                   Update: {
-                    "id"?: string,"order_id"?: string,"product_id"?: string,"product_name"?: string,"quantity"?: number,"unit_price_kz"?: number
+                    "id"?: string,"order_id"?: string,"product_id"?: string,"product_name"?: string,"quantity"?: number,"store_id"?: string,"unit_price_kz"?: number
                   }
                   Relationships: [
                     {
-      foreignKeyName: "order_items_order_id_fkey"
-      columns: ["order_id"]
+      foreignKeyName: "order_items_order_fkey"
+      columns: ["order_id","store_id"]
 isOneToOne: false
       referencedRelation: "orders"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","store_id"]
     },{
-      foreignKeyName: "order_items_product_id_fkey"
-      columns: ["product_id"]
+      foreignKeyName: "order_items_product_fkey"
+      columns: ["product_id","store_id"]
 isOneToOne: false
       referencedRelation: "products"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","store_id"]
     }
                   ]
                 },"orders": {

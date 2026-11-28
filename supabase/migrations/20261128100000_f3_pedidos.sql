@@ -114,10 +114,20 @@ create table public.orders (
     (status in ('accepted', 'ready_for_handover', 'delivered', 'completed') and accepted_at is not null)
     or (status in ('pending_seller', 'rejected') and accepted_at is null)
     or status = 'cancelled'),
+  -- Pronto de ready_for_handover em diante; um cancelado pode ter passado
+  -- por pronto. Nos outros estados, nulo.
   constraint orders_ready_recorded check (
-    status not in ('ready_for_handover', 'delivered', 'completed') or ready_at is not null),
-  constraint orders_delivered_recorded check (
-    status not in ('delivered', 'completed') or delivered_at is not null),
+    (status in ('ready_for_handover', 'delivered', 'completed') and ready_at is not null)
+    or (status in ('pending_seller', 'accepted', 'rejected') and ready_at is null)
+    or status = 'cancelled'),
+  -- Entregue em delivered e completed; nulo em todos os outros (não se
+  -- cancela depois de entregue).
+  constraint orders_delivered_recorded check ((status in ('delivered', 'completed')) = (delivered_at is not null)),
+  -- As datas do ciclo seguem a ordem do ciclo (as nulas não contam).
+  constraint orders_lifecycle_dates_ordered check (
+    (accepted_at is null or ready_at is null or accepted_at <= ready_at)
+    and (ready_at is null or delivered_at is null or ready_at <= delivered_at)
+    and (delivered_at is null or completed_at is null or delivered_at <= completed_at)),
   -- Concluído se e só se tem data e autor da conclusão.
   constraint orders_completed_recorded check (
     (status = 'completed') = (completed_at is not null)
@@ -130,20 +140,29 @@ create table public.orders (
   constraint orders_cancel_reason_code_consistent check (
     (cancelled_by is not distinct from 'seller') = (cancel_reason_code is not null)),
   constraint orders_cancel_reason_text_consistent check (status = 'cancelled' or cancel_reason_text is null),
-  constraint orders_rejected_reason_consistent check (status = 'rejected' or rejected_reason is null)
+  constraint orders_rejected_reason_consistent check (status = 'rejected' or rejected_reason is null),
+  -- Alvo da FK composta de order_items: o item é da loja do pedido.
+  constraint orders_id_store_id_key unique (id, store_id)
 );
 create index orders_buyer_id_created_at_idx on public.orders (buyer_id, created_at desc, id desc);
 create index orders_store_id_status_created_at_idx on public.orders (store_id, status, created_at desc, id desc);
 -- A conclusão automática procura os entregues há mais de 2 dias.
 create index orders_delivered_at_idx on public.orders (delivered_at) where status = 'delivered';
 
+-- Alvo da FK composta de order_items: o produto do item é da loja do item.
+-- Tabela pequena; o índice é criado dentro da migração.
+alter table public.products add constraint products_id_store_id_key unique (id, store_id);
+
 -- Linhas do pedido: o nome e o preço são uma cópia do momento da compra.
+-- store_id liga o item ao pedido e ao produto pela mesma loja (FKs
+-- compostas): um pedido nunca tem produtos de outra loja.
 create table public.order_items (
   id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references public.orders (id) on delete cascade,
-  -- restrict: um produto já pedido não se apaga (trigger
-  -- prevent_delete_ordered_product, com PRODUCT_HAS_ORDERS).
-  product_id uuid not null references public.products (id) on delete restrict,
+  order_id uuid not null,
+  store_id uuid not null,
+  -- restrict (FK composta abaixo): um produto já pedido não se apaga
+  -- (trigger prevent_delete_ordered_product, com PRODUCT_HAS_ORDERS).
+  product_id uuid not null,
   product_name text not null
     check (
       product_name = btrim(product_name) and product_name ~ '[^[:space:]]' and product_name !~ '[[:cntrl:]]'
@@ -151,9 +170,15 @@ create table public.order_items (
     ),
   unit_price_kz integer not null check (unit_price_kz > 0),
   quantity integer not null check (quantity between 1 and 99),
-  constraint order_items_order_id_product_id_key unique (order_id, product_id)
+  constraint order_items_order_id_product_id_key unique (order_id, product_id),
+  constraint order_items_order_fkey foreign key (order_id, store_id)
+    references public.orders (id, store_id) on delete cascade,
+  constraint order_items_product_fkey foreign key (product_id, store_id)
+    references public.products (id, store_id) on delete restrict
 );
-create index order_items_product_id_idx on public.order_items (product_id);
+-- A unique (order_id, product_id) serve a FK do pedido (order_id à frente);
+-- este serve a do produto e o trigger PRODUCT_HAS_ORDERS.
+create index order_items_product_id_store_id_idx on public.order_items (product_id, store_id);
 
 -- Local por modalidade, partilhado pelo estado atual e pelas propostas:
 --   classroom: bloco e sala (até 40), sem ponto de encontro;
@@ -240,8 +265,8 @@ create index order_events_order_id_created_at_idx on public.order_events (order_
 create index order_events_actor_id_idx on public.order_events (actor_id);
 
 -- Notificações na aplicação. Sem título nem corpo: o cliente faz o texto a
--- partir do tipo (e do pedido ou da loja). As de pedido apontam para o
--- pedido; as de loja, para a loja.
+-- partir do tipo (e do pedido ou da loja). As de pedido apontam só para o
+-- pedido (a loja lê-se pelo pedido); as de loja, só para a loja.
 create table public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -253,7 +278,7 @@ create table public.notifications (
   constraint notifications_target_by_type check (
     case
       when type in ('store_approved', 'store_rejected') then store_id is not null and order_id is null
-      else order_id is not null
+      else order_id is not null and store_id is null
     end)
 );
 -- Lista por cursor (created_at, id) e contagem das não lidas.
@@ -312,7 +337,8 @@ create trigger prevent_delete_ordered_product
 --    * Erros (P0001; o produto em detail): NOT_AUTHENTICATED,
 --      INVALID_QUANTITY (fora de 1..99, também na soma), PRODUCT_UNAVAILABLE
 --      (não listado no catálogo, ou não existe), OWN_STORE (produto da loja
---      da própria conta) e OUT_OF_STOCK (quantidade nova acima do stock).
+--      da própria conta), OUT_OF_STOCK (quantidade nova acima do stock) e
+--      CART_FULL (uma linha nova além das 50 por conta).
 --      A entrada é validada antes da escrita, para nenhum 23514 cru chegar
 --      ao cliente.
 -- ---------------------------------------------------------------------------
@@ -401,6 +427,24 @@ end;
 $$;
 revoke execute on function private.check_cart_product(uuid, uuid, integer) from public, anon, authenticated;
 
+-- Antes de criar uma linha nova: no máximo 50 linhas por conta (CART_FULL).
+-- O trinco de transação por conta põe em série as linhas novas da mesma
+-- conta, para duas chamadas ao mesmo tempo não passarem das 50.
+create function private.check_cart_room(p_uid uuid)
+returns void
+language plpgsql
+volatile
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('public.cart_items:' || p_uid::text));
+  if (select count(*) from public.cart_items c where c.user_id = p_uid) >= 50 then
+    raise exception using errcode = 'P0001', message = 'CART_FULL';
+  end if;
+end;
+$$;
+revoke execute on function private.check_cart_room(uuid) from public, anon, authenticated;
+
 -- Junta p_quantity à linha do produto (ou cria-a). Devolve a quantidade nova.
 -- * p_quantity e a soma ficam entre 1 e 99 (INVALID_QUANTITY).
 -- * Concorrência: a linha existente fica FOR UPDATE antes de somar; duas
@@ -440,6 +484,7 @@ begin
     end if;
 
     perform private.check_cart_product(v_uid, p_product_id, p_quantity);
+    perform private.check_cart_room(v_uid);
     insert into public.cart_items (user_id, product_id, quantity)
     values (v_uid, p_product_id, p_quantity)
     on conflict (user_id, product_id) do nothing;
@@ -475,6 +520,13 @@ begin
   end if;
 
   perform private.check_cart_product(v_uid, p_product_id, p_quantity);
+  update public.cart_items c
+     set quantity = p_quantity
+   where c.user_id = v_uid and c.product_id = p_product_id;
+  if found then
+    return;
+  end if;
+  perform private.check_cart_room(v_uid);
   insert into public.cart_items (user_id, product_id, quantity)
   values (v_uid, p_product_id, p_quantity)
   on conflict (user_id, product_id) do update set quantity = excluded.quantity;
@@ -502,8 +554,9 @@ grant execute on function public.remove_from_cart(uuid) to authenticated;
 -- O carrinho da conta, com o estado atual de cada produto, por loja
 -- (store_name, depois store_id) e por ordem de entrada.
 -- * available: o produto está à venda no catálogo (is_listed_product). Um
---   produto que deixou de estar à venda continua na lista, com o nome, o
---   preço e a loja que a conta já viu, para o C07 o marcar.
+--   produto que deixou de estar à venda continua na lista, só com o nome e
+--   a loja, para o C07 o marcar; o preço, o stock e a foto ficam nulos
+--   (não se mostra o que o catálogo já não mostra).
 -- * unit_price_kz e stock são os atuais; o checkout compara o total.
 -- * Nunca devolve owner_id nem nada da loja além do nome e do endereço.
 create function public.get_my_cart()
@@ -525,14 +578,20 @@ stable
 security definer
 set search_path = ''
 as $$
-  select p.id, p.name, p.price_kz, p.stock, c.quantity,
-         (select i.path from public.product_images i where i.product_id = p.id and i.position = 0),
+  select p.id, p.name,
+         case when l.available then p.price_kz end,
+         case when l.available then p.stock end,
+         c.quantity,
+         case when l.available then
+           (select i.path from public.product_images i where i.product_id = p.id and i.position = 0)
+         end,
          s.id, s.name, s.slug,
-         public.is_listed_product(p.id),
+         l.available,
          c.added_at
     from public.cart_items c
     join public.products p on p.id = c.product_id
     join public.stores s on s.id = p.store_id
+    cross join lateral (select public.is_listed_product(p.id) as available) l
    where c.user_id = (select auth.uid())
    order by s.name, s.id, c.added_at, p.id;
 $$;

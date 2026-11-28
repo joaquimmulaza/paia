@@ -10,7 +10,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(94);
+select plan(111);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -147,6 +147,8 @@ set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000001');
 select throws_ok($$ select public.add_to_cart('3a000000-0000-0000-0000-000000000001', 1) $$,
   'P0001', 'OWN_STORE', '(b) um produto da própria loja dá OWN_STORE');
+select throws_ok($$ select public.set_cart_quantity('3a000000-0000-0000-0000-000000000001', 1) $$,
+  'P0001', 'OWN_STORE', '(b) set_cart_quantity num produto da própria loja dá OWN_STORE');
 -- O vendedor compra noutra loja.
 select is(public.add_to_cart('3a000000-0000-0000-0000-000000000004', 1), 1, '(b) o vendedor compra noutra loja');
 select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
@@ -252,6 +254,15 @@ select is((select available from public.get_my_cart() where product_name = 'Bolo
   '(d) um produto que passa a oculto aparece com available = false');
 select is((select product_name from public.get_my_cart() where product_name = 'Bolo'), 'Bolo',
   '(d) o produto oculto continua a mostrar o nome');
+select results_eq(
+  $$ select unit_price_kz, stock, main_image_path, store_name, store_slug
+       from public.get_my_cart() where product_name = 'Bolo' $$,
+  $$ values (null::integer, null::integer, null::text, 'Doces da Ana'::text, 'doces-da-ana'::text) $$,
+  '(d) indisponível: sem preço, stock nem foto; a loja continua');
+select lives_ok($$ select public.set_cart_quantity('3a000000-0000-0000-0000-000000000001', 0) $$,
+  '(d) set_cart_quantity 0 num produto que ficou oculto é aceite');
+select is((select count(*)::int from public.cart_items where product_id = '3a000000-0000-0000-0000-000000000001'),
+  0, '(d) set_cart_quantity 0 apaga a linha do produto oculto');
 reset role;
 update public.products set is_published = true where id = '3a000000-0000-0000-0000-000000000001';
 
@@ -269,9 +280,20 @@ select lives_ok($$
 select is((select status from public.orders where id = '3d000000-0000-0000-0000-000000000001'),
   'pending_seller'::public.order_status, '(e) o estado por omissão é pending_seller');
 select lives_ok($$
-  insert into public.order_items (order_id, product_id, product_name, unit_price_kz, quantity)
-  values ('3d000000-0000-0000-0000-000000000001', '3a000000-0000-0000-0000-000000000001', 'Bolo', 1000, 1) $$,
+  insert into public.order_items (order_id, store_id, product_id, product_name, unit_price_kz, quantity)
+  values ('3d000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000001',
+          '3a000000-0000-0000-0000-000000000001', 'Bolo', 1000, 1) $$,
   '(e) um item válido é aceite');
+select throws_ok($$
+  insert into public.order_items (order_id, store_id, product_id, product_name, unit_price_kz, quantity)
+  values ('3d000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000001',
+          '3a000000-0000-0000-0000-000000000004', 'Bolacha', 200, 1) $$,
+  '23503', null, '(e) um item cujo produto é de outra loja é recusado (FK do produto)');
+select throws_ok($$
+  insert into public.order_items (order_id, store_id, product_id, product_name, unit_price_kz, quantity)
+  values ('3d000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000002',
+          '3a000000-0000-0000-0000-000000000004', 'Bolacha', 200, 1) $$,
+  '23503', null, '(e) um item de outra loja num pedido é recusado (FK do pedido)');
 select lives_ok($$
   insert into public.order_delivery_details (order_id, mode, building, room)
   values ('3d000000-0000-0000-0000-000000000001', 'classroom', 'Bloco B', '12') $$,
@@ -343,13 +365,44 @@ select throws_ok($$
    where order_id = '3d000000-0000-0000-0000-000000000001' $$,
   '23514', null, '(e) agreed sem agreed_at é recusado');
 select throws_ok($$
-  insert into public.order_items (order_id, product_id, product_name, unit_price_kz, quantity)
-  values ('3d000000-0000-0000-0000-000000000001', '3a000000-0000-0000-0000-000000000002', 'Pudim', 500, 0) $$,
+  insert into public.order_items (order_id, store_id, product_id, product_name, unit_price_kz, quantity)
+  values ('3d000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000001',
+          '3a000000-0000-0000-0000-000000000002', 'Pudim', 500, 0) $$,
   '23514', null, '(e) um item com quantidade 0 é recusado');
 select throws_ok($$
   insert into public.notifications (user_id, type)
   values ('30000000-0000-0000-0000-000000000001', 'order_new') $$,
   '23514', null, '(e) uma notificação de pedido sem order_id é recusada');
+select throws_ok($$
+  insert into public.notifications (user_id, type, order_id, store_id)
+  values ('30000000-0000-0000-0000-000000000001', 'order_new', '3d000000-0000-0000-0000-000000000001',
+          '3b000000-0000-0000-0000-000000000001') $$,
+  '23514', null, '(e) uma notificação de pedido com store_id é recusada');
+select throws_ok($$
+  insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz, status, accepted_at, ready_at)
+  values ('B3F2K9', '3c000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003',
+          '3b000000-0000-0000-0000-000000000002', 'Carla T.', 1000, 'accepted', now(), now()) $$,
+  '23514', null, '(e) ready_at preenchido em accepted é recusado');
+select throws_ok($$
+  insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz, status, accepted_at, ready_at, delivered_at)
+  values ('B3F2K9', '3c000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003',
+          '3b000000-0000-0000-0000-000000000002', 'Carla T.', 1000, 'ready_for_handover', now(), now(), now()) $$,
+  '23514', null, '(e) delivered_at preenchido em ready_for_handover é recusado');
+select throws_ok($$
+  insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz, status, accepted_at, ready_at)
+  values ('B3F2K9', '3c000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003',
+          '3b000000-0000-0000-0000-000000000002', 'Carla T.', 1000, 'ready_for_handover', now(), now() - interval '1 hour') $$,
+  '23514', null, '(e) ready_at antes de accepted_at é recusado');
+select throws_ok($$
+  insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz, status, accepted_at, ready_at, delivered_at, completed_at, completed_by)
+  values ('B3F2K9', '3c000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003',
+          '3b000000-0000-0000-0000-000000000002', 'Carla T.', 1000, 'completed', now(), now(), now(), now() - interval '1 hour', 'buyer') $$,
+  '23514', null, '(e) completed_at antes de delivered_at é recusado');
+select lives_ok($$
+  insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz, status, ready_at, cancelled_at, cancelled_by)
+  values ('C3F2K9', '3c000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003',
+          '3b000000-0000-0000-0000-000000000002', 'Carla T.', 1000, 'cancelled', now(), now(), 'buyer') $$,
+  '(e) um cancelado pode guardar ready_at');
 
 -- ===========================================================================
 -- (f) Produtos com pedidos não se apagam
@@ -404,6 +457,7 @@ select throws_ok($$ insert into public.notifications (user_id, type, store_id)
                     values ('30000000-0000-0000-0000-000000000003', 'store_approved', '3b000000-0000-0000-0000-000000000001') $$,
   '42501', null, '(g) authenticated não insere em notifications');
 select throws_ok($$ update public.notifications set read_at = now() $$, '42501', null, '(g) authenticated não altera notifications');
+select throws_ok($$ delete from public.notifications $$, '42501', null, '(g) authenticated não apaga notifications');
 select is((select count(*)::int from public.notifications), 1, '(g) authenticated lê só as próprias notifications');
 select is((select user_id from public.notifications), '30000000-0000-0000-0000-000000000003'::uuid,
   '(g) a notificação lida é a do próprio');
@@ -415,12 +469,34 @@ select throws_ok($$ delete from public.order_events $$, '42501', null, '(g) serv
 reset role;
 
 -- ===========================================================================
--- (h) Realtime
+-- (h) No máximo 50 linhas no carrinho
+-- ===========================================================================
+insert into public.products (id, store_id, category_id, name, price_kz, stock, is_published)
+select ('3e000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, '3b000000-0000-0000-0000-000000000002',
+       (select id from public.categories where slug = 'doces'), 'Produto ' || n, 100, 10, true
+  from generate_series(1, 51) as n;
+
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000004');
+select is(
+  (select count(*)::int from generate_series(1, 50) as n,
+     lateral public.add_to_cart(('3e000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, 1)),
+  50, '(h) 50 linhas são aceites');
+select throws_ok($$ select public.add_to_cart('3e000000-0000-0000-0000-000000000051', 1) $$,
+  'P0001', 'CART_FULL', '(h) a 51.ª linha em add_to_cart dá CART_FULL');
+select throws_ok($$ select public.set_cart_quantity('3e000000-0000-0000-0000-000000000051', 1) $$,
+  'P0001', 'CART_FULL', '(h) a 51.ª linha em set_cart_quantity dá CART_FULL');
+select is(public.add_to_cart('3e000000-0000-0000-0000-000000000001', 1), 2,
+  '(h) com o carrinho cheio, somar a uma linha existente continua aceite');
+reset role;
+
+-- ===========================================================================
+-- (i) Realtime
 -- ===========================================================================
 select ok(
   exists (select 1 from pg_publication_tables
            where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'),
-  '(h) a publicação supabase_realtime inclui public.notifications');
+  '(i) a publicação supabase_realtime inclui public.notifications');
 
 select * from finish();
 rollback;
