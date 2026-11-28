@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 2 (esquema dos pedidos, carrinho e RLS).
+- **Tarefa seguinte:** Task 3 (checkout).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Task 1 feita) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 e 2 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -83,6 +83,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 
 | Tarefa | Commits |
 | --- | --- |
+| 2. Esquema dos pedidos, carrinho e RLS | `56e9b4b`, `c3c4090` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -176,6 +177,19 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o A01 mostra até 50 candidaturas por separador, sem «Carregar mais», e o histórico tem só a submissão atual — custo: paginação e uma tabela de eventos se o piloto crescer.
 - Ruling: `asyncUtilTimeout` de 10 s no Testing Library e 60 s por teste no Playwright, para a suite não falhar sob carga — custo: uma falha real demora mais a aparecer.
 - Ruling: a compressão de imagens corre sem web worker (`useWebWorker: false`), para não descarregar código de um CDN externo — custo: a compressão bloqueia um pouco a interface em fotos grandes.
+
+### F3 · Pedidos
+
+- Ruling: as tabelas dos pedidos leem-se só por RPC (o desenho do F3); o §9 do desenho técnico, que fala de leitura direta, fica desatualizado — custo: nenhum.
+- Ruling: `notifications` sem `title`/`body` (o texto é feito no cliente a partir do tipo); `review_request`, `product_hidden` e `store_suspended` entram no F4 por `alter type … add value` — custo: uma migração no F4.
+- Ruling: `notifications.id` é uuid (vai ao cliente); `delivery_proposals` e `order_events` são `bigint identity` — custo: nenhum.
+- Ruling: FK composta `orders (checkout_group_id, buyer_id)` e unique (`checkout_group_id`, `store_id`); `order_items.store_id` com FKs compostas para `orders` e `products` (um pedido nunca tem produtos de outra loja) — custo: o checkout preenche `store_id` em cada item.
+- Ruling: CHECK de `orders` mais fortes do que o §6 (datas por estado e por ordem, colunas de cancelamento e conclusão só no estado certo) e CHECK estrito por modalidade (campos de outra modalidade a nulo) — custo: uma migração nova para afrouxar um CHECK.
+- Ruling: as notificações de pedido têm só `order_id`; as de loja, só `store_id` — custo: nenhum.
+- Ruling: `get_my_cart` não mostra preço, stock nem foto de um produto indisponível (só o nome e a loja) — custo: nenhum.
+- Ruling: no máximo 50 linhas por carrinho (`CART_FULL`) — custo: um carrinho muito grande tem de ser dividido.
+- Ruling: o código do pedido usa o alfabeto `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (o intervalo `[A-HJ-NP-Z2-9]` do plano deixava passar o L) — custo: nenhum.
+- Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
 
