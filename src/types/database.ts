@@ -490,6 +490,9 @@ isOneToOne: true
 "can_write_media":
 { Args: { "p_bucket": string,"p_name": string }; Returns: boolean
                            },
+"create_checkout":
+{ Args: { "p_deliveries": Json,"p_request_id": string }; Returns: string
+                           },
 "get_my_cart":
 { Args: Record<PropertyKey, never>; Returns: {
               "added_at": string,"available": boolean,"main_image_path": string,"product_id": string,"product_name": string,"quantity": number,"stock": number,"store_id": string,"store_name": string,"store_slug": string,"unit_price_kz": number

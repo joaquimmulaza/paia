@@ -597,3 +597,371 @@ as $$
 $$;
 revoke execute on function public.get_my_cart() from public, anon, authenticated;
 grant execute on function public.get_my_cart() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 3. Checkout (Task 3): um pedido por loja, numa transação.
+--    * create_checkout(p_request_id, p_deliveries) devolve o id do grupo.
+--      p_deliveries tem um objeto por loja do carrinho: {store_id,
+--      expected_total_kz, mode, building, room, meeting_point, preferred_at,
+--      notes}.
+--    * Idempotente: o mesmo (comprador, request_id) devolve o grupo já
+--      criado, sem mais nada (antes do limite). Um trinco de transação por
+--      comprador põe em série os checkouts da mesma conta: duas chamadas com
+--      o mesmo request_id não dão 23505 (a segunda espera e devolve o grupo)
+--      e o limite de 10 por hora não é ultrapassado por chamadas ao mesmo
+--      tempo.
+--    * Stock: os produtos são bloqueados por ordem de id (sem bloqueio mútuo
+--      entre dois checkouts) e o desconto é guardado (stock >= q), por isso
+--      dois compradores pelo último item dão um pedido e um OUT_OF_STOCK.
+--    * Erros (P0001; o produto em detail): NOT_AUTHENTICATED, RATE_LIMITED,
+--      CART_EMPTY, INVALID_DELIVERY (lista mal formada, falta ou sobra uma
+--      loja, campos inválidos, sem request_id), INVALID_TIME,
+--      PRODUCT_UNAVAILABLE, OWN_STORE, PRICE_CHANGED, OUT_OF_STOCK. Qualquer
+--      erro reverte tudo.
+--    * Nenhum efeito externo: as notificações são linhas na mesma transação.
+-- ---------------------------------------------------------------------------
+
+-- Código do pedido: 6 caracteres aleatórios do alfabeto sem 0, O, 1, I nem L
+-- (31 símbolos). Os bytes >= 248 são descartados para não haver viés. Tenta
+-- outra vez se o código já existir (a unique de orders.code é a garantia).
+create function private.new_order_code()
+returns char(6)
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  c_alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_code text;
+  v_bytes bytea;
+  v_byte integer;
+  i integer;
+begin
+  loop
+    v_code := '';
+    while char_length(v_code) < 6 loop
+      v_bytes := extensions.gen_random_bytes(8);
+      for i in 0 .. 7 loop
+        v_byte := get_byte(v_bytes, i);
+        if v_byte < 248 and char_length(v_code) < 6 then
+          v_code := v_code || substr(c_alphabet, v_byte % 31 + 1, 1);
+        end if;
+      end loop;
+    end loop;
+    exit when not exists (select 1 from public.orders o where o.code = v_code);
+  end loop;
+  return v_code;
+end;
+$$;
+revoke execute on function private.new_order_code() from public, anon, authenticated;
+
+-- O fim do dia de hoje em Africa/Luanda: o início de amanhã (sem horário de
+-- verão em Luanda). Usa now(), a hora da transação.
+create function private.luanda_end_of_today()
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select (date_trunc('day', now() at time zone 'Africa/Luanda') + interval '1 day') at time zone 'Africa/Luanda';
+$$;
+revoke execute on function private.luanda_end_of_today() from public, anon, authenticated;
+
+-- Normaliza e valida uma entrega ou proposta {mode, building, room,
+-- meeting_point, preferred_at, notes, message}; as outras chaves são
+-- ignoradas. Devolve sempre as 7 chaves:
+--   * os textos vêm normalizados (normalize_text; notes e message com
+--     normalize_multiline); texto vazio fica nulo; um valor que não é texto,
+--     um carácter de controlo ou um texto acima do limite dá
+--     INVALID_DELIVERY;
+--   * os campos de local de outra modalidade ficam nulos (o CHECK por
+--     modalidade exige-o); os da modalidade são obrigatórios
+--     (INVALID_DELIVERY);
+--   * preferred_at: nulo = «O mais cedo possível»; senão uma hora ISO 8601
+--     com fuso explícito, entre now() e o fim do dia em Luanda; fora disso,
+--     ou ilegível, INVALID_TIME.
+create function private.validate_delivery(p jsonb)
+returns jsonb
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_mode public.delivery_mode;
+  v_building text;
+  v_room text;
+  v_meeting_point text;
+  v_notes text;
+  v_message text;
+  v_at_text text;
+  v_at timestamptz;
+  v_key text;
+begin
+  if p is null or jsonb_typeof(p) <> 'object' then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+
+  -- Os campos de texto, se vierem, são texto ou null.
+  foreach v_key in array array['mode', 'building', 'room', 'meeting_point', 'notes', 'message', 'preferred_at'] loop
+    if jsonb_typeof(p -> v_key) not in ('string', 'null') then
+      raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+    end if;
+  end loop;
+
+  if p ->> 'mode' is null or p ->> 'mode' not in ('classroom', 'meeting_point', 'arrange') then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+  v_mode := (p ->> 'mode')::public.delivery_mode;
+
+  v_building := nullif(private.normalize_text(p ->> 'building'), '');
+  v_room := nullif(private.normalize_text(p ->> 'room'), '');
+  v_meeting_point := nullif(private.normalize_text(p ->> 'meeting_point'), '');
+  v_notes := nullif(private.normalize_multiline(p ->> 'notes'), '');
+  v_message := nullif(private.normalize_multiline(p ->> 'message'), '');
+
+  case v_mode
+    when 'classroom' then
+      v_meeting_point := null;
+      if v_building is null or v_room is null then
+        raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+      end if;
+    when 'meeting_point' then
+      v_building := null;
+      v_room := null;
+      if v_meeting_point is null then
+        raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+      end if;
+    else
+      v_building := null;
+      v_room := null;
+      v_meeting_point := null;
+  end case;
+
+  if char_length(v_building) > 40 or char_length(v_room) > 40 or char_length(v_meeting_point) > 120
+     or char_length(v_notes) > 280 or char_length(v_message) > 280
+     or concat(v_building, v_room, v_meeting_point) ~ '[[:cntrl:]]'
+     or translate(concat(v_notes, v_message), E'\n', '') ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+
+  v_at_text := p ->> 'preferred_at';
+  if v_at_text is not null then
+    if v_at_text !~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' then
+      raise exception using errcode = 'P0001', message = 'INVALID_TIME';
+    end if;
+    begin
+      v_at := v_at_text::timestamptz;
+    exception when datetime_field_overflow or invalid_datetime_format then
+      raise exception using errcode = 'P0001', message = 'INVALID_TIME';
+    end;
+    if v_at < now() or v_at >= private.luanda_end_of_today() then
+      raise exception using errcode = 'P0001', message = 'INVALID_TIME';
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'mode', v_mode, 'building', v_building, 'room', v_room, 'meeting_point', v_meeting_point,
+    'preferred_at', v_at, 'notes', v_notes, 'message', v_message);
+end;
+$$;
+revoke execute on function private.validate_delivery(jsonb) from public, anon, authenticated;
+
+-- Uma notificação na aplicação. As de pedido levam só p_order_id; as de loja,
+-- só p_store_id (CHECK notifications_target_by_type).
+create function private.notify(
+  p_user_id uuid, p_type public.notification_type, p_order_id uuid, p_store_id uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  insert into public.notifications (user_id, type, order_id, store_id)
+  values (p_user_id, p_type, p_order_id, p_store_id);
+$$;
+revoke execute on function private.notify(uuid, public.notification_type, uuid, uuid)
+  from public, anon, authenticated;
+
+create function public.create_checkout(p_request_id uuid, p_deliveries jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_group uuid;
+  v_name text[];
+  v_display_name text;
+  v_cart_stores uuid[];
+  v_delivery_stores uuid[];
+  v_deliveries jsonb := '{}';
+  v_item jsonb;
+  v_delivery jsonb;
+  v_expected jsonb;
+  v_product record;
+  v_store record;
+  v_order uuid;
+  v_cart jsonb;
+  v_total numeric;
+begin
+  if p_request_id is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+
+  -- 1. Idempotência, em série por comprador.
+  perform pg_advisory_xact_lock(hashtext('public.checkout_groups:' || v_uid::text));
+  select g.id into v_group
+    from public.checkout_groups g
+   where g.buyer_id = v_uid and g.request_id = p_request_id;
+  if found then
+    return v_group;
+  end if;
+
+  -- 2. Limite: 10 checkouts por hora.
+  if (select count(*) from public.checkout_groups g
+       where g.buyer_id = v_uid and g.created_at > now() - interval '1 hour') >= 10 then
+    raise exception using errcode = 'P0001', message = 'RATE_LIMITED';
+  end if;
+
+  -- 3. O carrinho e as lojas de p_deliveries. As linhas lidas ficam
+  --    bloqueadas até ao fim e numa cópia (v_cart): uma linha nova que entre
+  --    entretanto não é comprada nem apagada.
+  select jsonb_agg(jsonb_build_object('product_id', x.product_id, 'store_id', x.store_id, 'quantity', x.quantity))
+    into v_cart
+    from (select c.product_id, p.store_id, c.quantity
+            from public.cart_items c
+            join public.products p on p.id = c.product_id
+           where c.user_id = v_uid
+             for update of c) x;
+  if v_cart is null then
+    raise exception using errcode = 'P0001', message = 'CART_EMPTY';
+  end if;
+
+  if p_deliveries is null or jsonb_typeof(p_deliveries) <> 'array' then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+  for v_item in select e from jsonb_array_elements(p_deliveries) as e loop
+    -- Verificações em sequência: o OR do SQL não garante a ordem, e os casts
+    -- só correm depois de o tipo estar confirmado.
+    if jsonb_typeof(v_item) <> 'object'
+       or jsonb_typeof(v_item -> 'store_id') is distinct from 'string'
+       or jsonb_typeof(v_item -> 'expected_total_kz') is distinct from 'number' then
+      raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+    end if;
+    v_total := (v_item ->> 'expected_total_kz')::numeric;
+    if v_item ->> 'store_id' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       or v_total <> trunc(v_total) or v_total <= 0
+       or v_deliveries ? lower(v_item ->> 'store_id') then
+      raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+    end if;
+    v_deliveries := v_deliveries || jsonb_build_object(
+      lower(v_item ->> 'store_id'),
+      private.validate_delivery(v_item) || jsonb_build_object('expected_total_kz', v_item -> 'expected_total_kz'));
+  end loop;
+
+  select array_agg(distinct cc.store_id order by cc.store_id) into v_cart_stores from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer);
+  select array_agg(k::uuid order by k::uuid) into v_delivery_stores from jsonb_object_keys(v_deliveries) as k;
+  if v_delivery_stores is distinct from v_cart_stores then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+
+  -- 4. Bloqueia os produtos por ordem de id: listados e de outra loja.
+  for v_product in
+    select p.id, s.owner_id
+      from public.products p
+      join public.stores s on s.id = p.store_id
+     where p.id in (select cc.product_id from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer))
+     order by p.id
+       for update of p
+  loop
+    if not public.is_listed_product(v_product.id) then
+      raise exception using errcode = 'P0001', message = 'PRODUCT_UNAVAILABLE', detail = v_product.id::text;
+    end if;
+    if v_product.owner_id = v_uid then
+      raise exception using errcode = 'P0001', message = 'OWN_STORE', detail = v_product.id::text;
+    end if;
+  end loop;
+
+  -- 5. O total de cada loja ao preço atual é o que o C08 mostrou. O servidor
+  --    não sabe o preço que o cliente viu por produto: detail leva o produto
+  --    da loja editado mais recentemente (o cliente volta a ler o carrinho).
+  for v_store in
+    select cc.store_id, sum(p.price_kz::bigint * cc.quantity) as total
+      from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)
+      join public.products p on p.id = cc.product_id
+     group by cc.store_id
+     order by cc.store_id
+  loop
+    v_expected := v_deliveries -> v_store.store_id::text -> 'expected_total_kz';
+    if v_expected::numeric <> v_store.total then
+      raise exception using errcode = 'P0001', message = 'PRICE_CHANGED', detail = (
+        select p.id::text
+          from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)
+          join public.products p on p.id = cc.product_id
+         where cc.store_id = v_store.store_id
+         order by p.updated_at desc, p.id
+         limit 1);
+    end if;
+  end loop;
+
+  -- 6. Desconta o stock, guardado: 0 linhas = sem stock.
+  for v_product in select cc.product_id, cc.quantity from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer) order by cc.product_id loop
+    update public.products p
+       set stock = p.stock - v_product.quantity
+     where p.id = v_product.product_id and p.stock >= v_product.quantity;
+    if not found then
+      raise exception using errcode = 'P0001', message = 'OUT_OF_STOCK', detail = v_product.product_id::text;
+    end if;
+  end loop;
+
+  -- 7. O grupo e um pedido por loja.
+  select regexp_split_to_array(pr.full_name, ' ') into v_name from public.profiles pr where pr.id = v_uid;
+  v_display_name := v_name[1] || case when cardinality(v_name) > 1 then ' ' || upper(left(v_name[2], 1)) || '.' else '' end;
+
+  insert into public.checkout_groups (buyer_id, request_id)
+  values (v_uid, p_request_id)
+  returning id into v_group;
+
+  for v_store in
+    select cc.store_id, s.owner_id, sum(p.price_kz::bigint * cc.quantity) as total
+      from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)
+      join public.products p on p.id = cc.product_id
+      join public.stores s on s.id = cc.store_id
+     group by cc.store_id, s.owner_id
+     order by cc.store_id
+  loop
+    v_delivery := v_deliveries -> v_store.store_id::text;
+
+    insert into public.orders (code, checkout_group_id, buyer_id, store_id, buyer_display_name, total_kz)
+    values (private.new_order_code(), v_group, v_uid, v_store.store_id, v_display_name, v_store.total)
+    returning id into v_order;
+
+    insert into public.order_items (order_id, store_id, product_id, product_name, unit_price_kz, quantity)
+    select v_order, cc.store_id, p.id, p.name, p.price_kz, cc.quantity
+      from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)
+      join public.products p on p.id = cc.product_id
+     where cc.store_id = v_store.store_id;
+
+    insert into public.order_delivery_details (order_id, mode, building, room, meeting_point, preferred_at, notes)
+    values (v_order, (v_delivery ->> 'mode')::public.delivery_mode, v_delivery ->> 'building', v_delivery ->> 'room',
+            v_delivery ->> 'meeting_point', (v_delivery ->> 'preferred_at')::timestamptz, v_delivery ->> 'notes');
+
+    insert into public.delivery_proposals (order_id, by_role, mode, building, room, meeting_point, time_at)
+    values (v_order, 'buyer', (v_delivery ->> 'mode')::public.delivery_mode, v_delivery ->> 'building',
+            v_delivery ->> 'room', v_delivery ->> 'meeting_point', (v_delivery ->> 'preferred_at')::timestamptz);
+
+    insert into public.order_events (order_id, actor_id, actor_role, type, to_status)
+    values (v_order, v_uid, 'buyer', 'created', 'pending_seller');
+
+    perform private.notify(v_store.owner_id, 'order_new', v_order, null);
+  end loop;
+
+  delete from public.cart_items c
+   using jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)
+   where c.user_id = v_uid and c.product_id = cc.product_id;
+
+  return v_group;
+end;
+$$;
+revoke execute on function public.create_checkout(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.create_checkout(uuid, jsonb) to authenticated;

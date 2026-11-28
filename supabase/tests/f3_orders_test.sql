@@ -1,7 +1,8 @@
 -- Testes pgTAP de F3 · Pedidos. Tarefa 2: o esquema dos pedidos (tipos,
 -- tabelas, CHECKs das invariantes), o carrinho por RPC, as RLS e os grants
 -- das tabelas novas, o Realtime das notificações e a proteção dos produtos
--- com pedidos. As tarefas seguintes acrescentam secções a este ficheiro.
+-- com pedidos. Tarefa 3: o checkout (secção j). As tarefas seguintes
+-- acrescentam secções a este ficheiro.
 -- Corre com `npm run db:test` (supabase test db), só contra a base local.
 -- Tudo corre numa transação que termina em rollback: nada fica gravado.
 -- O estado é preparado como postgres; cada bloco troca de papel com
@@ -10,7 +11,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(111);
+select plan(181);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -497,6 +498,373 @@ select ok(
   exists (select 1 from pg_publication_tables
            where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'notifications'),
   '(i) a publicação supabase_realtime inclui public.notifications');
+
+-- ===========================================================================
+-- (j) Checkout (Task 3): create_checkout e as auxiliares new_order_code,
+--     luanda_end_of_today e validate_delivery.
+--   * Compradores novos, para não contar os grupos nem os carrinhos das
+--     secções anteriores: 3...05 «Marta Sousa Exemplo», 3...06 e 3...07.
+--   * Produto novo a6 «Último», 300 Kz, stock 1, loja 01.
+--   * Estado dos produtos neste ponto: a1 Bolo 1000 Kz stock 5, a2 Pudim,
+--     a4 Bolacha 200 Kz stock 9999 (a5 foi apagado em (f)).
+--   * A concorrência «dois compradores pelo último item» é testada em
+--     sequência: o pgTAP corre numa só sessão. O segundo checkout encontra o
+--     stock já descontado pelo primeiro.
+-- ===========================================================================
+select pg_temp.signup('30000000-0000-0000-0000-000000000005', 'f3.marta@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-000000000006', 'f3.eva@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-000000000007', 'f3.filipe@exemplo.test', 'staff');
+update public.profiles set full_name = 'Marta Sousa Exemplo' where id = '30000000-0000-0000-0000-000000000005';
+update public.profiles set full_name = 'Eva' where id = '30000000-0000-0000-0000-000000000006';
+
+insert into public.products (id, store_id, category_id, name, price_kz, stock, is_published)
+values ('3a000000-0000-0000-0000-000000000006', '3b000000-0000-0000-0000-000000000001',
+        (select id from public.categories where slug = 'doces'), 'Último', 300, 1, true);
+
+-- Um objeto de p_deliveries.
+create function pg_temp.dlv(
+  p_store uuid, p_total integer, p_mode text, p_building text default null, p_room text default null,
+  p_meeting_point text default null, p_at timestamptz default null, p_notes text default null)
+returns jsonb
+language sql
+as $$
+  select jsonb_build_object(
+    'store_id', p_store, 'expected_total_kz', p_total, 'mode', p_mode, 'building', p_building, 'room', p_room,
+    'meeting_point', p_meeting_point, 'preferred_at', p_at, 'notes', p_notes);
+$$;
+grant execute on function pg_temp.dlv(uuid, integer, text, text, text, text, timestamptz, text) to authenticated;
+
+-- (j.1) Auxiliares (como postgres)
+select is((private.luanda_end_of_today() at time zone 'Africa/Luanda')::time, '00:00'::time,
+  '(j) luanda_end_of_today é uma meia-noite em Luanda');
+select ok(private.luanda_end_of_today() > now() and private.luanda_end_of_today() <= now() + interval '1 day',
+  '(j) luanda_end_of_today é a próxima meia-noite em Luanda');
+select ok((select bool_and(private.new_order_code() ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$')
+             from generate_series(1, 200)),
+  '(j) new_order_code dá 6 caracteres do alfabeto sem 0, O, 1, I nem L');
+
+select is(private.validate_delivery('{"mode": "classroom", "building": "  Bloco   B ", "room": "12", "meeting_point": "Cantina"}'),
+  jsonb_build_object('mode', 'classroom', 'building', 'Bloco B', 'room', '12', 'meeting_point', null,
+                     'preferred_at', null, 'notes', null, 'message', null),
+  '(j) validate_delivery normaliza o texto e põe a nulo os campos de outra modalidade');
+select is(private.validate_delivery('{"mode": "arrange", "building": "Bloco B", "room": "12", "meeting_point": "Cantina", "notes": "  Liga-me \n\n\n antes "}'),
+  jsonb_build_object('mode', 'arrange', 'building', null, 'room', null, 'meeting_point', null,
+                     'preferred_at', null, 'notes', E'Liga-me\n\nantes', 'message', null),
+  '(j) arrange fica sem local; as observações são normalizadas');
+select is(private.validate_delivery('{"mode": "meeting_point", "meeting_point": "Cantina", "message": " Pode ser? ", "notes": "   "}')
+            -> 'message',
+  '"Pode ser?"'::jsonb, '(j) validate_delivery normaliza a mensagem das propostas; texto vazio fica nulo');
+select throws_ok($$ select private.validate_delivery('{"mode": "classroom", "building": "Bloco B"}') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) classroom sem sala dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery('{"mode": "meeting_point", "meeting_point": "   "}') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) meeting_point só com espaços dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'classroom', 'building', repeat('b', 41), 'room', '1')) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) bloco com 41 caracteres dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'meeting_point', 'meeting_point', repeat('p', 121))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) ponto de encontro com 121 caracteres dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'arrange', 'notes', repeat('n', 281))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) observações com 281 caracteres dão INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'arrange', 'notes', E'a\u0007b')) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) caracteres de controlo dão INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery('{"mode": "drone"}') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) uma modalidade desconhecida dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery('["classroom"]') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um valor que não é objeto dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery('{"mode": "classroom", "building": 7, "room": "12"}') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um campo de texto que não é texto dá INVALID_DELIVERY');
+select throws_ok($$ select private.validate_delivery('{"mode": "arrange", "preferred_at": "2026-11-28 12:00"}') $$,
+  'P0001', 'INVALID_TIME', '(j) uma hora sem fuso dá INVALID_TIME');
+select throws_ok($$ select private.validate_delivery('{"mode": "arrange", "preferred_at": "amanhã"}') $$,
+  'P0001', 'INVALID_TIME', '(j) uma hora ilegível dá INVALID_TIME');
+select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'arrange', 'preferred_at', private.luanda_end_of_today())) $$,
+  'P0001', 'INVALID_TIME', '(j) a meia-noite de hoje em Luanda já é amanhã: INVALID_TIME');
+select is((private.validate_delivery(jsonb_build_object('mode', 'arrange', 'preferred_at', now())) ->> 'preferred_at')::timestamptz,
+  now(), '(j) uma hora entre agora e o fim do dia é aceite');
+
+-- (j.2) Sem sessão, anon e carrinho vazio
+set local role authenticated;
+select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), '[]') $$,
+  'P0001', 'NOT_AUTHENTICATED', '(j) create_checkout sem sessão dá NOT_AUTHENTICATED');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000007');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), '[]') $$,
+  'P0001', 'CART_EMPTY', '(j) um carrinho vazio dá CART_EMPTY');
+reset role;
+set local role anon;
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), '[]') $$,
+  '42501', null, '(j) anon não executa create_checkout');
+reset role;
+
+-- (j.3) Checkout com 2 lojas: Marta compra Bolo × 2 (Doces da Ana, 2000 Kz)
+--       e Bolacha × 3 (Bolos do Bruno, 600 Kz).
+create temp table t_group (id uuid);
+create temp table t_replay (id uuid);
+grant insert, select on t_group, t_replay to authenticated;
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000005');
+select public.add_to_cart('3a000000-0000-0000-0000-000000000001', 2);
+select public.add_to_cart('3a000000-0000-0000-0000-000000000004', 3);
+insert into t_group
+select public.create_checkout('3f000000-0000-0000-0000-000000000001', jsonb_build_array(
+  pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 2000, 'classroom', 'Bloco B', '12', 'Cantina', null, 'Toca à porta'),
+  pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 600, 'meeting_point', 'Bloco C', null, 'Cantina', now())));
+reset role;
+
+select is((select g.buyer_id from public.checkout_groups g join t_group t on t.id = g.id),
+  '30000000-0000-0000-0000-000000000005'::uuid, '(j) devolve o id do grupo criado para o comprador');
+select is((select count(*)::int from public.orders o join t_group t on t.id = o.checkout_group_id), 2,
+  '(j) 2 lojas dão 2 pedidos no mesmo grupo');
+select results_eq(
+  $$ select o.store_id, o.status, o.total_kz, o.buyer_display_name, o.buyer_id
+       from public.orders o join t_group t on t.id = o.checkout_group_id order by o.store_id $$,
+  $$ values ('3b000000-0000-0000-0000-000000000001'::uuid, 'pending_seller'::public.order_status, 2000, 'Marta S.'::text,
+             '30000000-0000-0000-0000-000000000005'::uuid),
+            ('3b000000-0000-0000-0000-000000000002'::uuid, 'pending_seller'::public.order_status, 600, 'Marta S.'::text,
+             '30000000-0000-0000-0000-000000000005'::uuid) $$,
+  '(j) cada pedido fica pending_seller, com o total da loja e «Marta S.»');
+select ok((select bool_and(o.code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$')
+             from public.orders o join t_group t on t.id = o.checkout_group_id),
+  '(j) os códigos usam o alfabeto sem 0, O, 1, I nem L');
+select results_eq(
+  $$ select i.store_id, i.product_id, i.product_name, i.unit_price_kz, i.quantity
+       from public.order_items i join public.orders o on o.id = i.order_id join t_group t on t.id = o.checkout_group_id
+      order by i.store_id $$,
+  $$ values ('3b000000-0000-0000-0000-000000000001'::uuid, '3a000000-0000-0000-0000-000000000001'::uuid, 'Bolo'::text, 1000, 2),
+            ('3b000000-0000-0000-0000-000000000002'::uuid, '3a000000-0000-0000-0000-000000000004'::uuid, 'Bolacha'::text, 200, 3) $$,
+  '(j) os itens copiam o nome, o preço e a quantidade, com a loja');
+select results_eq(
+  $$ select p.id, p.stock from public.products p
+      where p.id in ('3a000000-0000-0000-0000-000000000001', '3a000000-0000-0000-0000-000000000004') order by p.id $$,
+  $$ values ('3a000000-0000-0000-0000-000000000001'::uuid, 3), ('3a000000-0000-0000-0000-000000000004'::uuid, 9996) $$,
+  '(j) o stock é descontado (5 - 2 = 3; 9999 - 3 = 9996)');
+select is((select count(*)::int from public.cart_items where user_id = '30000000-0000-0000-0000-000000000005'), 0,
+  '(j) o carrinho fica vazio');
+select results_eq(
+  $$ select d.mode, d.building, d.room, d.meeting_point, d.preferred_at, d.notes, d.agreement_status, d.agreed_at
+       from public.order_delivery_details d join public.orders o on o.id = d.order_id
+       join t_group t on t.id = o.checkout_group_id order by o.store_id $$,
+  $$ values ('classroom'::public.delivery_mode, 'Bloco B'::text, '12'::text, null::text, null::timestamptz,
+             'Toca à porta'::text, 'buyer_proposed'::public.agreement_status, null::timestamptz),
+            ('meeting_point'::public.delivery_mode, null, null, 'Cantina', now(), null, 'buyer_proposed', null) $$,
+  '(j) a entrega fica buyer_proposed, sem os campos de outra modalidade');
+select results_eq(
+  $$ select p.by_role, p.mode, p.building, p.room, p.meeting_point, p.time_at, p.message
+       from public.delivery_proposals p join public.orders o on o.id = p.order_id
+       join t_group t on t.id = o.checkout_group_id order by o.store_id $$,
+  $$ values ('buyer'::public.order_party, 'classroom'::public.delivery_mode, 'Bloco B'::text, '12'::text, null::text,
+             null::timestamptz, null::text),
+            ('buyer', 'meeting_point', null, null, 'Cantina', now(), null) $$,
+  '(j) a primeira proposta é do comprador, com o mesmo local e a mesma hora');
+select results_eq(
+  $$ select e.actor_id, e.actor_role, e.type, e.from_status, e.to_status
+       from public.order_events e join public.orders o on o.id = e.order_id
+       join t_group t on t.id = o.checkout_group_id order by o.store_id $$,
+  $$ values ('30000000-0000-0000-0000-000000000005'::uuid, 'buyer'::public.order_actor, 'created'::text,
+             null::public.order_status, 'pending_seller'::public.order_status),
+            ('30000000-0000-0000-0000-000000000005'::uuid, 'buyer', 'created', null, 'pending_seller') $$,
+  '(j) um evento created por pedido, do comprador');
+select results_eq(
+  $$ select n.user_id, n.type, n.store_id, n.read_at
+       from public.notifications n join public.orders o on o.id = n.order_id
+       join t_group t on t.id = o.checkout_group_id order by o.store_id $$,
+  $$ values ('30000000-0000-0000-0000-000000000001'::uuid, 'order_new'::public.notification_type, null::uuid, null::timestamptz),
+            ('30000000-0000-0000-0000-000000000002'::uuid, 'order_new', null, null) $$,
+  '(j) uma notificação order_new ao dono de cada loja, só com o pedido');
+
+-- (j.4) A mesma chamada repetida (duplo toque): o mesmo grupo, nada de novo.
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000005');
+select public.add_to_cart('3a000000-0000-0000-0000-000000000004', 1);
+select is(public.create_checkout('3f000000-0000-0000-0000-000000000001', jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 2000, 'classroom', 'Bloco B', '12'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 600, 'arrange'))),
+  (select id from t_group), '(j) o mesmo request_id devolve o mesmo grupo');
+reset role;
+select is((select count(*)::int from public.orders where buyer_id = '30000000-0000-0000-0000-000000000005'), 2,
+  '(j) a repetição não cria pedidos');
+select is((select count(*)::int from public.checkout_groups where buyer_id = '30000000-0000-0000-0000-000000000005'), 1,
+  '(j) a repetição não cria grupos');
+select is((select stock from public.products where id = '3a000000-0000-0000-0000-000000000004'), 9996,
+  '(j) a repetição não desconta o stock outra vez');
+select is((select quantity from public.cart_items
+            where user_id = '30000000-0000-0000-0000-000000000005' and product_id = '3a000000-0000-0000-0000-000000000004'),
+  1, '(j) a repetição não mexe no carrinho novo');
+
+-- (j.5) Erros de entrega: nada é criado. Eva tem Bolo × 1 e Último × 1
+--       (Doces da Ana, 1300 Kz) e Bolacha × 1 (Bolos do Bruno, 200 Kz).
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000006');
+select public.add_to_cart('3a000000-0000-0000-0000-000000000001', 1);
+select public.add_to_cart('3a000000-0000-0000-0000-000000000006', 1);
+select public.add_to_cart('3a000000-0000-0000-0000-000000000004', 1);
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) faltar uma loja em p_deliveries dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'),
+    pg_temp.dlv(gen_random_uuid(), 100, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) uma loja a mais em p_deliveries dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) uma loja repetida em p_deliveries dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), '{"store_id": "x"}') $$,
+  'P0001', 'INVALID_DELIVERY', '(j) p_deliveries que não é uma lista dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    jsonb_build_object('store_id', 'loja', 'expected_total_kz', 1300, 'mode', 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um store_id que não é uuid dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    jsonb_build_object('store_id', '3b000000-0000-0000-0000-000000000001', 'expected_total_kz', '1300', 'mode', 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um expected_total_kz que não é número dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 0, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um expected_total_kz 0 dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    jsonb_build_object('store_id', '3b000000-0000-0000-0000-000000000001', 'expected_total_kz', 'abc', 'mode', 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um expected_total_kz ilegível dá INVALID_DELIVERY (sem erro de cast)');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    to_jsonb('loja'::text))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) um elemento que não é objeto dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'classroom', 'Bloco B'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) classroom sem sala dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange', p_at => now() - interval '1 day'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_TIME', '(j) preferred_at ontem dá INVALID_TIME');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange',
+      p_at => (date_trunc('day', now() at time zone 'Africa/Luanda') + interval '1 day 10 hours') at time zone 'Africa/Luanda'))) $$,
+  'P0001', 'INVALID_TIME', '(j) preferred_at amanhã em Luanda dá INVALID_TIME');
+select throws_ok($$ select public.create_checkout(null, jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) sem request_id dá INVALID_DELIVERY');
+reset role;
+
+-- (j.6) Preço mudado entre o carrinho e o checkout: PRICE_CHANGED com a
+--       Bolacha em detail, e nada é criado.
+update public.products set price_kz = 250 where id = '3a000000-0000-0000-0000-000000000004';
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000006');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'PRICE_CHANGED', '(j) um preço mudado dá PRICE_CHANGED');
+select is(pg_temp.err_detail($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$),
+  '3a000000-0000-0000-0000-000000000004', '(j) PRICE_CHANGED traz o produto em detail');
+reset role;
+update public.products set price_kz = 200 where id = '3a000000-0000-0000-0000-000000000004';
+
+-- (j.7) Produto que deixou de estar à venda: PRODUCT_UNAVAILABLE com o id.
+update public.products set is_published = false where id = '3a000000-0000-0000-0000-000000000006';
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000006');
+select is(pg_temp.err_detail($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$),
+  '3a000000-0000-0000-0000-000000000006', '(j) PRODUCT_UNAVAILABLE traz o produto em detail');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'PRODUCT_UNAVAILABLE', '(j) um produto oculto no carrinho dá PRODUCT_UNAVAILABLE');
+reset role;
+update public.products set is_published = true where id = '3a000000-0000-0000-0000-000000000006';
+
+select is((select count(*)::int from public.checkout_groups where buyer_id = '30000000-0000-0000-0000-000000000006'), 0,
+  '(j) depois dos erros, Eva não tem grupos');
+select results_eq(
+  $$ select p.id, p.stock from public.products p
+      where p.id in ('3a000000-0000-0000-0000-000000000001', '3a000000-0000-0000-0000-000000000004',
+                     '3a000000-0000-0000-0000-000000000006') order by p.id $$,
+  $$ values ('3a000000-0000-0000-0000-000000000001'::uuid, 3), ('3a000000-0000-0000-0000-000000000004'::uuid, 9996),
+            ('3a000000-0000-0000-0000-000000000006'::uuid, 1) $$,
+  '(j) depois dos erros, o stock não mudou');
+select is((select count(*)::int from public.cart_items where user_id = '30000000-0000-0000-0000-000000000006'), 3,
+  '(j) depois dos erros, o carrinho de Eva continua com 3 linhas');
+
+-- (j.8) Produto da própria loja (a linha entrou antes de a loja ser dela,
+--       aqui como postgres): OWN_STORE com o id. Ana tem a Bolacha desde (b).
+insert into public.cart_items (user_id, product_id, quantity)
+values ('30000000-0000-0000-0000-000000000001', '3a000000-0000-0000-0000-000000000001', 1);
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000001');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1000, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  'P0001', 'OWN_STORE', '(j) um produto da própria loja dá OWN_STORE');
+select is(pg_temp.err_detail($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1000, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$),
+  '3a000000-0000-0000-0000-000000000001', '(j) OWN_STORE traz o produto em detail');
+reset role;
+delete from public.cart_items
+ where user_id = '30000000-0000-0000-0000-000000000001' and product_id = '3a000000-0000-0000-0000-000000000001';
+
+-- (j.9) O último item: Eva e Filipe têm o «Último» (stock 1) no carrinho.
+--       Eva compra primeiro; o Filipe recebe OUT_OF_STOCK e o stock fica 0.
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000007');
+select public.add_to_cart('3a000000-0000-0000-0000-000000000006', 1);
+select pg_temp.as_user('30000000-0000-0000-0000-000000000006');
+select lives_ok($$ select public.create_checkout('3f000000-0000-0000-0000-000000000002', jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange', p_at => null),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  '(j) Eva compra o último (preferred_at nulo é aceite)');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000007');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 300, 'arrange'))) $$,
+  'P0001', 'OUT_OF_STOCK', '(j) o segundo comprador do último item recebe OUT_OF_STOCK');
+select is(pg_temp.err_detail($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 300, 'arrange'))) $$),
+  '3a000000-0000-0000-0000-000000000006', '(j) OUT_OF_STOCK traz o produto em detail');
+reset role;
+select is((select stock from public.products where id = '3a000000-0000-0000-0000-000000000006'), 0,
+  '(j) o stock do último fica 0, nunca negativo');
+select is((select count(*)::int from public.orders where buyer_id = '30000000-0000-0000-0000-000000000006'), 2,
+  '(j) Eva tem os seus 2 pedidos');
+select is((select count(*)::int from public.checkout_groups where buyer_id = '30000000-0000-0000-0000-000000000007'), 0,
+  '(j) o Filipe não tem grupos');
+select is((select count(*)::int from public.cart_items where user_id = '30000000-0000-0000-0000-000000000007'), 1,
+  '(j) o carrinho do Filipe fica como estava');
+
+-- (j.10) Limite: 10 checkouts por hora. Os grupos entram como postgres. Um
+--        grupo com mais de uma hora não conta.
+insert into public.checkout_groups (buyer_id, request_id, created_at)
+select '30000000-0000-0000-0000-000000000007', gen_random_uuid(), now() - interval '2 hours';
+insert into public.checkout_groups (buyer_id, request_id, created_at)
+select '30000000-0000-0000-0000-000000000007', ('3f100000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
+       now() - interval '30 minutes'
+  from generate_series(1, 9) as n;
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000007');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 300, 'arrange'))) $$,
+  'P0001', 'OUT_OF_STOCK', '(j) com 9 grupos na última hora (e 1 mais antigo) o limite ainda não se aplica');
+reset role;
+insert into public.checkout_groups (buyer_id, request_id, created_at)
+values ('30000000-0000-0000-0000-000000000007', '3f100000-0000-0000-0000-000000000010', now() - interval '59 minutes');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000007');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 300, 'arrange'))) $$,
+  'P0001', 'RATE_LIMITED', '(j) o 11.º checkout na hora dá RATE_LIMITED');
+insert into t_replay select public.create_checkout('3f100000-0000-0000-0000-000000000003', '[]');
+reset role;
+select is((select id from t_replay),
+  (select id from public.checkout_groups where request_id = '3f100000-0000-0000-0000-000000000003'),
+  '(j) a repetição de um request_id já usado é verificada antes do limite');
 
 select * from finish();
 rollback;
