@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   signIn: vi.fn(),
   signOut: vi.fn(),
   getMyProfile: vi.fn(),
+  hasSession: vi.fn(async () => false),
+  startRecoverySession: vi.fn(),
 }));
 vi.mock('@/features/auth/api', () => api);
 
@@ -130,6 +132,14 @@ describe('rotas da aplicação', () => {
     renderRoutes(routes, path);
     expect(await screen.findByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe(title);
+  });
+
+  it('/confirmar é aberta: sem sessão nem fragmento mostra «Esta ligação já não serve»', async () => {
+    const { router } = renderRoutes(routes, '/confirmar');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Esta ligação já não serve' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/confirmar');
   });
 
   it('/pedidos sem sessão vai para /entrar com voltar', async () => {

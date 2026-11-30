@@ -18,6 +18,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth, rpc } }));
 import {
   getMyProfile,
   hasRecoverySession,
+  hasSession,
   LINK_EXPIRED,
   requestPasswordReset,
   resendConfirmation,
@@ -171,6 +172,17 @@ describe('resendConfirmation', () => {
     await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
     auth.resend.mockRejectedValue(new TypeError('fetch failed'));
     await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+  });
+});
+
+describe('hasSession', () => {
+  it('verdadeiro só com sessão; erros dão falso', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 't' } } });
+    await expect(hasSession()).resolves.toBe(true);
+    auth.getSession.mockResolvedValue({ data: { session: null } });
+    await expect(hasSession()).resolves.toBe(false);
+    auth.getSession.mockRejectedValue(new Error('x'));
+    await expect(hasSession()).resolves.toBe(false);
   });
 });
 

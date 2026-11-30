@@ -156,6 +156,16 @@ function authMethods(accessToken: string): string[] {
   }
 }
 
+/** Verdadeiro se já há sessão neste browser. Erros contam como «sem sessão». */
+export async function hasSession(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session);
+  } catch {
+    return false;
+  }
+}
+
 /** Verdadeiro só se a sessão atual nasceu de uma ligação de recuperação (`amr` com `recovery` ou `otp`). */
 export async function hasRecoverySession(): Promise<boolean> {
   try {
