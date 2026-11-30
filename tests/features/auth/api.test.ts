@@ -16,7 +16,8 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth, rpc } }));
 
 import {
   getMyProfile,
-  hasSession,
+  hasRecoverySession,
+  LINK_EXPIRED,
   requestPasswordReset,
   signIn,
   signOut,
@@ -243,11 +244,43 @@ describe('recuperação da palavra-passe', () => {
     );
   });
 
-  it('hasSession diz se há sessão', async () => {
-    auth.getSession.mockResolvedValue({ data: { session: { user: {} } }, error: null });
-    expect(await hasSession()).toBe(true);
+  function jwt(amr: unknown) {
+    const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '');
+    return `${b64({ alg: 'HS256' })}.${b64({ amr })}.sig`;
+  }
+
+  it('hasRecoverySession: só amr com otp ou recovery conta', async () => {
+    const withAmr = (amr: unknown) =>
+      auth.getSession.mockResolvedValue({
+        data: { session: { access_token: jwt(amr) } },
+        error: null,
+      });
+    withAmr([{ method: 'otp', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(true);
+    withAmr([{ method: 'recovery', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(true);
+    withAmr([{ method: 'password', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(false);
+    withAmr(undefined);
+    expect(await hasRecoverySession()).toBe(false);
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 'lixo' } }, error: null });
+    expect(await hasRecoverySession()).toBe(false);
     auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
-    expect(await hasSession()).toBe(false);
+    expect(await hasRecoverySession()).toBe(false);
+  });
+
+  it('requestPasswordReset: qualquer 429 é o limite, mesmo sem código', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'x', status: 429 } });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('requestPasswordReset: 5xx dá a mensagem genérica', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'boom', status: 503 } });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Algo correu mal. Tenta outra vez.',
+    );
   });
 
   it('updatePassword chama updateUser e traduz weak_password', async () => {
@@ -255,6 +288,24 @@ describe('recuperação da palavra-passe', () => {
     await updatePassword('nova-palavra-1');
     expect(auth.updateUser).toHaveBeenCalledWith({ password: 'nova-palavra-1' });
     auth.updateUser.mockResolvedValue({ error: { code: 'weak_password', message: 'x' } });
-    await expect(updatePassword('abc')).rejects.toThrow();
+    await expect(updatePassword('abc')).rejects.toThrow('Pelo menos 8 caracteres.');
   });
+
+  it('updatePassword traduz same_password', async () => {
+    auth.updateUser.mockResolvedValue({ error: { code: 'same_password', message: 'x' } });
+    await expect(updatePassword('igual-123')).rejects.toThrow(
+      'Escolhe uma palavra-passe diferente da atual.',
+    );
+  });
+
+  it.each(['current_password_required', 'reauthentication_needed'])(
+    'updatePassword: %s marca a ligação como expirada',
+    async (code) => {
+      auth.updateUser.mockResolvedValue({ error: { code, message: 'x' } });
+      await expect(updatePassword('nova-palavra-1')).rejects.toMatchObject({
+        message: 'Esta ligação já não serve. Pede uma nova para mudar a palavra-passe.',
+        code: LINK_EXPIRED,
+      });
+    },
+  );
 });

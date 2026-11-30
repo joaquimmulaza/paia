@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useDocumentTitle } from '@/lib/use-document-title';
-import { hasSession, startRecoverySession, updatePassword } from './api';
+import { hasRecoverySession, startRecoverySession, updatePassword } from './api';
 import { AuthErrorAlert, errorMessage } from './AuthErrorAlert';
 import { parseRecoveryFragment } from './recovery';
 import { resetPasswordSchema, type ResetPasswordInput } from './schemas';
@@ -36,6 +36,12 @@ export function ResetPasswordPage() {
   const sending = useRef(false);
   // O React em modo estrito corre o efeito duas vezes: o fragmento só se lê uma vez.
   const started = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Quando a vista muda (formulário ou ligação expirada), o foco vai para o título novo.
+  useEffect(() => {
+    if (phase !== 'checking') headingRef.current?.focus();
+  }, [phase]);
 
   useEffect(() => {
     if (started.current) return;
@@ -59,7 +65,7 @@ export function ResetPasswordPage() {
           return setPhase('expired');
         }
       }
-      setPhase((await hasSession()) ? 'ready' : 'expired');
+      setPhase((await hasRecoverySession()) ? 'ready' : 'expired');
     })();
   }, []);
 
@@ -79,7 +85,8 @@ export function ResetPasswordPage() {
       toast.success('Palavra-passe mudada. Já entraste.', { duration: TOAST_MS });
       navigate('/', { replace: true });
     } catch (error) {
-      setServerError(errorMessage(error));
+      if ((error as { code?: string }).code === 'link_expired') setPhase('expired');
+      else setServerError(errorMessage(error));
     } finally {
       sending.current = false;
     }
@@ -92,18 +99,19 @@ export function ResetPasswordPage() {
   if (phase === 'expired') {
     return (
       <PageShell header={<AppHeader back="/entrar" />} className="justify-center gap-5">
-        <section
-          role="alert"
-          aria-labelledby="expirada"
-          className="flex flex-col items-start gap-5"
-        >
+        <section aria-labelledby="expirada" className="flex flex-col items-start gap-5">
           <span
             aria-hidden="true"
             className="flex size-18 items-center justify-center rounded-lg border-2 border-ink bg-warning-tint text-warning"
           >
             <Clock className="size-9" />
           </span>
-          <h1 id="expirada" className="m-0 font-display text-title font-bold text-ink">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            id="expirada"
+            className="m-0 font-display text-title font-bold text-ink"
+          >
             Esta ligação já não serve
           </h1>
           <p className="m-0 font-body text-body">
@@ -124,7 +132,11 @@ export function ResetPasswordPage() {
 
   return (
     <PageShell header={<AppHeader />} className="gap-5.5">
-      <h1 className="m-0 font-display text-display-xl font-bold text-ink uppercase">
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="m-0 font-display text-display-xl font-bold text-ink uppercase"
+      >
         Palavra-passe <mark className="rounded-sm bg-brand px-1.5 text-ink">nova</mark>
       </h1>
       <p className="m-0 font-body text-body-lg">

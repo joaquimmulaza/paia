@@ -50,7 +50,9 @@ describe('ForgotPasswordPage (K01b)', () => {
     mount();
     await ask(user);
     expect(api.requestPasswordReset).toHaveBeenCalledWith('ana@exemplo.test');
-    expect(await screen.findByRole('status')).toHaveTextContent('Vê o teu email');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Vê o teu email' });
+    expect(heading).toHaveFocus();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(
       screen.getByText(/Se houver uma conta com este email, enviámos uma ligação/),
     ).toBeInTheDocument();

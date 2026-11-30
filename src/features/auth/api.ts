@@ -88,8 +88,9 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (!error) return;
   const limited =
     (error.code !== undefined && RESET_RATE_LIMIT_CODES.has(error.code)) ||
-    error.message === 'email rate limit exceeded';
-  if (limited) throw new Error(translateAuthError(error));
+    error.message === 'email rate limit exceeded' ||
+    error.status === 429;
+  if (limited) throw new Error(MESSAGES.resetRateLimited);
   if (!error.status || error.status >= 500) throw new Error(MESSAGES.generic);
 }
 
@@ -100,17 +101,49 @@ export async function startRecoverySession(accessToken: string, refreshToken: st
   );
 }
 
-export async function hasSession(): Promise<boolean> {
+/** Lê o `amr` (métodos de autenticação) do access token. Só serve para decidir o que mostrar: o GoTrue é que autoriza. */
+function authMethods(accessToken: string): string[] {
+  try {
+    const payload = accessToken.split('.')[1] ?? '';
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    const amr: unknown = (JSON.parse(json) as { amr?: unknown }).amr;
+    if (!Array.isArray(amr)) return [];
+    return amr
+      .map((m) => (typeof m === 'string' ? m : (m as { method?: unknown })?.method))
+      .filter((m): m is string => typeof m === 'string');
+  } catch {
+    return [];
+  }
+}
+
+/** Verdadeiro só se a sessão atual nasceu de uma ligação de recuperação (`amr` com `recovery` ou `otp`). */
+export async function hasRecoverySession(): Promise<boolean> {
   try {
     const { data } = await supabase.auth.getSession();
-    return data.session !== null;
+    if (!data.session) return false;
+    const methods = authMethods(data.session.access_token);
+    return methods.includes('recovery') || methods.includes('otp');
   } catch {
     return false;
   }
 }
 
+/** `code` do erro quando a ligação de recuperação já não permite mudar a palavra-passe. */
+export const LINK_EXPIRED = 'link_expired';
+
 export async function updatePassword(password: string): Promise<void> {
-  await run(() => supabase.auth.updateUser({ password }));
+  let error: AuthLikeError | null;
+  try {
+    ({ error } = await supabase.auth.updateUser({ password }));
+  } catch {
+    throw new Error(MESSAGES.generic);
+  }
+  if (!error) return;
+  const message = translateAuthError(error);
+  if (error.code === 'current_password_required' || error.code === 'reauthentication_needed') {
+    throw Object.assign(new Error(message), { code: LINK_EXPIRED });
+  }
+  throw new Error(message);
 }
 
 /** Lança `Error` (não encontrado) se a função não devolver linha; nunca devolve null. */

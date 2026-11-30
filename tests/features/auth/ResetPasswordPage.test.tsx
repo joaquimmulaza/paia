@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   startRecoverySession: vi.fn(),
-  hasSession: vi.fn(),
+  hasRecoverySession: vi.fn(),
   updatePassword: vi.fn(),
 }));
 vi.mock('@/features/auth/api', () => api);
@@ -30,7 +30,7 @@ const TOKENS = '#access_token=AAA&refresh_token=RRR&type=recovery&expires_in=360
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.hasSession.mockResolvedValue(false);
+  api.hasRecoverySession.mockResolvedValue(false);
 });
 afterEach(() => window.history.replaceState(null, '', '/'));
 
@@ -71,10 +71,17 @@ describe('ResetPasswordPage (K01c)', () => {
     expect(await screen.findByRole('heading', { name: 'Esta ligação já não serve' })).toBeVisible();
   });
 
-  it('sem fragmento mas com sessão mostra o formulário', async () => {
-    api.hasSession.mockResolvedValue(true);
+  it('sem fragmento e com sessão que não é de recuperação mostra a vista expirada', async () => {
+    mount();
+    expect(await screen.findByRole('heading', { name: 'Esta ligação já não serve' })).toBeVisible();
+    expect(api.hasRecoverySession).toHaveBeenCalled();
+  });
+
+  it('sem fragmento mas com sessão de recuperação mostra o formulário, com foco no título', async () => {
+    api.hasRecoverySession.mockResolvedValue(true);
     mount();
     expect(await screen.findByLabelText('Palavra-passe nova')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('uma palavra-passe de 7 caracteres mostra «Pelo menos 8 caracteres.»', async () => {
@@ -99,6 +106,30 @@ describe('ResetPasswordPage (K01c)', () => {
     expect(toast.success).toHaveBeenCalledWith('Palavra-passe mudada. Já entraste.', {
       duration: 4000,
     });
+  });
+
+  it('current_password_required/reauthentication_needed mostram a vista expirada', async () => {
+    const user = userEvent.setup({ delay: null });
+    api.startRecoverySession.mockResolvedValue(undefined);
+    api.updatePassword.mockRejectedValue(
+      Object.assign(new Error('Esta ligação já não serve.'), { code: 'link_expired' }),
+    );
+    mount(TOKENS);
+    await user.type(await screen.findByLabelText('Palavra-passe nova'), 'nova-palavra-1');
+    await user.click(screen.getByRole('button', { name: 'Guardar palavra-passe' }));
+    const h1 = await screen.findByRole('heading', { name: 'Esta ligação já não serve' });
+    expect(h1).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Pedir nova ligação' })).toHaveAttribute(
+      'href',
+      '/esqueci',
+    );
+  });
+
+  it('a vista expirada não é um alerta e leva o foco para o título', async () => {
+    mount();
+    const h1 = await screen.findByRole('heading', { name: 'Esta ligação já não serve' });
+    expect(h1).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('erro ao guardar mostra o alerta e mantém o formulário', async () => {

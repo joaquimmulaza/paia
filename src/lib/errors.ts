@@ -71,6 +71,9 @@ export const MESSAGES = {
       ? `O preço de ${name} mudou. Revê o total e envia outra vez.`
       : 'Um preço mudou. Revê o total e envia outra vez.',
   /** Limite de emails de recuperação do GoTrue (K01b). */
+  /** Ligação de recuperação sem efeito (sessão que não veio dela, ou já gasta). */
+  linkNoLongerValid: 'Esta ligação já não serve. Pede uma nova para mudar a palavra-passe.',
+  samePassword: 'Escolhe uma palavra-passe diferente da atual.',
   resetRateLimited: 'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
   rateLimited: 'Fizeste muitos pedidos na última hora. Espera um pouco e tenta outra vez.',
   ownStore: 'Não podes comprar na tua própria loja.',
@@ -105,6 +108,9 @@ const AUTH_BY_CODE: Record<string, string> = {
   validation_failed: MESSAGES.generic,
   over_email_send_rate_limit: MESSAGES.resetRateLimited,
   over_request_rate_limit: MESSAGES.resetRateLimited,
+  current_password_required: MESSAGES.linkNoLongerValid,
+  reauthentication_needed: MESSAGES.linkNoLongerValid,
+  same_password: MESSAGES.samePassword,
 };
 
 const AUTH_BY_MESSAGE: Record<string, string> = {

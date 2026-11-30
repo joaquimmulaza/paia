@@ -1,7 +1,7 @@
 // Ecrã K01b · Recuperar a palavra-passe (pedir a ligação e «Ligação enviada»).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Mail } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
@@ -27,6 +27,12 @@ export function ForgotPasswordPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const sending = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Ao passar a «Ligação enviada», o foco vai para o título novo.
+  useEffect(() => {
+    if (sentTo) headingRef.current?.focus();
+  }, [sentTo]);
 
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
@@ -73,7 +79,11 @@ export function ForgotPasswordPage() {
         >
           <Mail className="size-8" />
         </span>
-        <h1 role="status" className="m-0 font-display text-title font-bold text-ink">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="m-0 font-display text-title font-bold text-ink"
+        >
           Vê o teu email
         </h1>
         <p className="m-0 font-body text-body-lg">
