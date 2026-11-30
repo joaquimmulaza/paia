@@ -95,7 +95,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
 | 10. Pedidos do vendedor (V04, V04c, V07–V09, V08b, V09b, V09c) | `f6af593` (branch `f3-pedidos-vendedor`) |
 | 11. Notificações (K04, sino e contadores em tempo real) | `8df68fe` (branch `f3-pedidos-vendedor`) |
-| 12. Ponta a ponta, seed, acessibilidade, README e verificação | ver o commit `test(f3): ponta a ponta dos pedidos, axe e documentação` (branch `f3-pedidos-vendedor`) |
+| 12. Ponta a ponta, seed, acessibilidade, README e verificação | `75a3f93` (branch `f3-pedidos-vendedor`) |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -251,6 +251,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling (Task 12): os dois pedidos do seed (da Sara: «A aguardar» na Doces da Ana e «Entregue» nos Salgados do Bloco) criam-se pelas funções do servidor, com `request.jwt.claims` de cada conta, para terem o stock, os eventos e as notificações certos — custo: o seed fica dependente das assinaturas dessas funções.
 - Ruling (Task 12): no `e2e/orders.spec.ts`, a compradora é uma conta nova; os vendedores são contas do seed com uma palavra-passe gerada só durante o teste e o email confirmado, que no fim voltam a não servir para entrar; os pedidos da compradora, a conta e o stock voltam ao estado do seed. O `e2e/password-reset.spec.ts` usa uma conta nova (não há palavra-passe do seed a repor) — custo: nenhum.
 - Ruling (Task 12): o axe corre em C07, C08, C09, C10, C11, C12, C13, K04, V04, V07, V08, V09 (pronto e rejeitado), K01b e K01c, com as folhas fechadas — custo: as folhas abertas (C11b, C11c, V08b, V09b) só têm os testes de unidade.
+- Ruling (Task 12): os testes da base do F1 e do F2 passam a apagar os pedidos do seed antes dos produtos (como o F3 já fazia); sem isso, o trigger `PRODUCT_HAS_ORDERS` abortava-os — custo: nenhum.
 - Ruling (Task 12): o processo da skill `10x-Team:qa-engineer` (perguntas e o estado em `.10x/`) não se aplicou: o plano já fixa os casos e o projeto não usa `.10x/` — custo: nenhum.
 - Ruling (Task 11): sem sessão, o sino é a ligação a `/notificacoes`, que pede para entrar e volta (o `RequireAuth`); não abre a C06, cujo texto é sobre comprar um produto — custo: o visitante vê o ecrã de entrar em vez da folha.
 - Ruling (Task 11): as notificações novas ficam em brand-tint e a negrito, com «Não lida» só para os leitores de ecrã (o `p-sr` do canvas); tocar marca como lida sem esperar e abre o destino — custo: se a marcação falhar, a notificação volta a aparecer por ler.
