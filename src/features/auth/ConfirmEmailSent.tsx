@@ -17,10 +17,21 @@ export function ConfirmEmailSent({ email }: { email: string }) {
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  // O botão fica desativado durante o envio e o browser tira-lhe o foco: no fim, o foco volta
+  // ao botão (erro) ou vai para a confirmação (sucesso).
+  const [refocus, setRefocus] = useState<'button' | 'status' | null>(null);
+  const resendRef = useRef<HTMLButtonElement>(null);
+  const resentRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (refocus === 'button') resendRef.current?.focus();
+    if (refocus === 'status') resentRef.current?.focus();
+    if (refocus) setRefocus(null);
+  }, [refocus]);
 
   async function resend() {
     if (sending.current) return;
@@ -31,8 +42,10 @@ export function ConfirmEmailSent({ email }: { email: string }) {
     try {
       await resendConfirmation(email);
       setResent(true);
+      setRefocus('status');
     } catch (error) {
       setServerError(errorMessage(error));
+      setRefocus('button');
     } finally {
       sending.current = false;
       setResending(false);
@@ -57,12 +70,22 @@ export function ConfirmEmailSent({ email }: { email: string }) {
         Não chegou? Vê a pasta de spam ou pede outra ligação daqui a um minuto.
       </p>
       <AuthErrorAlert message={serverError} />
-      <Button variant="secondary" className="w-full" loading={resending} onClick={resend}>
+      <Button
+        ref={resendRef}
+        variant="secondary"
+        className="w-full"
+        loading={resending}
+        onClick={resend}
+      >
         Enviar outra vez
       </Button>
       <div role="status">
         {resent ? (
-          <p className="m-0 flex items-start gap-2.5 rounded-md border-2 border-ink bg-success-tint px-3.5 py-3 font-body text-body text-ink">
+          <p
+            ref={resentRef}
+            tabIndex={-1}
+            className="m-0 flex items-start gap-2.5 rounded-md border-2 border-ink bg-success-tint px-3.5 py-3 font-body text-body text-ink"
+          >
             <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             {MESSAGES.confirmResent}
           </p>

@@ -276,6 +276,7 @@ describe('SignUpPage (K02)', () => {
       expect(api.resendConfirmation).toHaveBeenCalledWith('estudante@exemplo.test');
       await act(async () => pending.resolve());
       expect(await screen.findByRole('status')).toHaveTextContent('Enviámos outra ligação.');
+      await waitFor(() => expect(screen.getByText('Enviámos outra ligação.')).toHaveFocus());
     });
 
     it('erro do reenvio aparece num alerta', async () => {
@@ -289,6 +290,9 @@ describe('SignUpPage (K02)', () => {
         'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
       );
       expect(screen.queryByText('Enviámos outra ligação.')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Enviar outra vez' })).toHaveFocus(),
+      );
     });
 
     it('«Voltar a entrar» leva a /entrar', async () => {
