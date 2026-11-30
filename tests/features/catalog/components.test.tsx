@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -17,6 +18,11 @@ import { SearchField } from '@/features/catalog/components/SearchField';
 import { StoreCard } from '@/features/catalog/components/StoreCard';
 import { StoreLink } from '@/features/catalog/components/StoreLink';
 import type { CatalogProduct, StoreSummary } from '@/features/catalog/types';
+
+// Visitante: o carrinho e o «Adicionar» não pedem nada à base.
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ session: null, loading: false }),
+}));
 
 const NBSP = ' ';
 
@@ -51,11 +57,14 @@ function store(overrides: Partial<StoreSummary> = {}): StoreSummary {
 }
 
 function wrap(ui: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
-      {ui}
-      <Toaster />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        {ui}
+        <Toaster />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -106,13 +115,13 @@ describe('ProductCard', () => {
     expect(button.closest('a')).toBeNull();
   });
 
-  it('adicionar mostra «Disponível em breve»', async () => {
+  it('adicionar, sem sessão, abre a folha «Entra para fazer o pedido»', async () => {
     const user = userEvent.setup();
     wrap(<ProductCard product={product()} />);
     await user.click(
       screen.getByRole('button', { name: 'Adicionar Fatia de bolo de chocolate ao carrinho' }),
     );
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Entra para fazer o pedido' })).toBeInTheDocument();
   });
 
   it('esgotado: o botão está desativado e chama-se «… esgotado»', () => {
@@ -160,11 +169,9 @@ describe('ProductCard', () => {
 });
 
 describe('ações de fases seguintes', () => {
-  it('CartButton mostra «Disponível em breve»', async () => {
-    const user = userEvent.setup();
+  it('CartButton liga a /carrinho', () => {
     wrap(<CartButton />);
-    await user.click(screen.getByRole('button', { name: 'Carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Carrinho' })).toHaveAttribute('href', '/carrinho');
   });
 
   it('NotificationsButton mostra «Disponível em breve»', async () => {

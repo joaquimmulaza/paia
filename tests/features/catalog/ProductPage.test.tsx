@@ -15,6 +15,20 @@ const api = vi.hoisted(() => ({
   listFeaturedStores: vi.fn(),
 }));
 vi.mock('@/features/catalog/api', () => api);
+const cart = vi.hoisted(() => ({ getMyCart: vi.fn(), addToCart: vi.fn() }));
+vi.mock('@/features/cart/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/cart/api')>()),
+  ...cart,
+}));
+const seller = vi.hoisted(() => ({ getMyStore: vi.fn() }));
+vi.mock('@/features/seller/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/seller/api')>()),
+  ...seller,
+}));
+const auth = vi.hoisted(() => ({
+  state: { session: null as null | { user: { id: string } }, loading: false },
+}));
+vi.mock('@/features/auth/AuthProvider', () => ({ useAuth: () => auth.state }));
 
 import { ProductPage } from '@/features/catalog/ProductPage';
 
@@ -66,7 +80,12 @@ async function ready(name = 'Fatia de bolo de chocolate') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
+  auth.state = { session: null, loading: false };
   api.getProduct.mockResolvedValue(detail());
+  cart.getMyCart.mockResolvedValue([]);
+  cart.addToCart.mockResolvedValue(1);
+  seller.getMyStore.mockResolvedValue(null);
   window.history.replaceState(null, '');
 });
 
@@ -157,14 +176,15 @@ describe('ProductPage (C03), conteúdo', () => {
     expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
   });
 
-  it('o cabeçalho tem «Voltar» e o carrinho', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('o cabeçalho tem «Voltar» e o carrinho, que liga a /carrinho', async () => {
     renderProduct();
     await ready();
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: 'Voltar' })).toBeInTheDocument();
-    await user.click(within(header).getByRole('button', { name: 'Carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Carrinho' })).toHaveAttribute(
+      'href',
+      '/carrinho',
+    );
   });
 
   it('não mostra a navegação inferior, só a barra de compra', async () => {
@@ -325,12 +345,51 @@ describe('ProductPage (C03), barra de compra', () => {
     expect(more).toBeDisabled();
   });
 
-  it('«Adicionar ao carrinho» mostra «Disponível em breve»', async () => {
+  it('visitante: «Adicionar ao carrinho» abre o C06 e guarda a quantidade escolhida', async () => {
     const user = userEvent.setup({ delay: null });
     renderProduct();
     await ready();
+    await user.click(
+      within(screen.getByRole('group', { name: 'Quantidade' })).getByRole('button', {
+        name: 'Aumentar quantidade',
+      }),
+    );
     await user.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    const sheet = screen.getByRole('dialog', { name: 'Entra para fazer o pedido' });
+    await user.click(within(sheet).getByRole('link', { name: 'Entrar' }));
+    expect(cart.addToCart).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem('paia:pending-cart') ?? '{}')).toMatchObject({
+      productId: ID,
+      quantity: 2,
+    });
+  });
+
+  it('com sessão: «Adicionar ao carrinho» junta a quantidade escolhida', async () => {
+    const user = userEvent.setup({ delay: null });
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    renderProduct();
+    await ready();
+    const more = within(screen.getByRole('group', { name: 'Quantidade' })).getByRole('button', {
+      name: 'Aumentar quantidade',
+    });
+    await user.click(more);
+    await user.click(more);
+    await user.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }));
+    expect(cart.addToCart).toHaveBeenCalledWith(ID, 3);
+    expect(await screen.findByText('Adicionado ao carrinho.')).toBeInTheDocument();
+  });
+
+  it('produto da própria loja: sem quantidade nem «Adicionar ao carrinho»', async () => {
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    seller.getMyStore.mockResolvedValue({ id: 's1', slug: 'doces-da-ana', status: 'approved' });
+    renderProduct();
+    await ready();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Adicionar ao carrinho' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('group', { name: 'Quantidade' })).not.toBeInTheDocument();
   });
 
   it('esgotado: sem quantidade e o botão desativado diz «Esgotado»', async () => {

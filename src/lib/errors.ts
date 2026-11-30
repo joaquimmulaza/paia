@@ -83,6 +83,10 @@ export const MESSAGES = {
   /** Junto a `cartEmpty`, depois de um envio que pode ter passado. */
   cartEmptyAfterSend: 'Vê se o pedido já aparece em Os meus pedidos.',
   invalidDelivery: 'Revê os dados da entrega.',
+  /** C08 e C11b: os campos do local (folha X03). */
+  buildingRequired: 'Escreve o bloco.',
+  roomRequired: 'Escreve a sala.',
+  meetingPointRequired: 'Escreve onde se encontram.',
   invalidTime: 'Escolhe uma hora mais tarde do que agora.',
   /** Ao confirmar um local cuja hora já passou. */
   timePassed: 'A hora pedida já passou.',

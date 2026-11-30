@@ -3,9 +3,9 @@ import { MapPin, Minus, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
-import { comingSoon } from '@/components/paia/ComingSoon';
 import { PageShell } from '@/components/paia/PageShell';
 import { Button } from '@/components/ui/button';
+import { useAddToCartAction } from '@/features/cart/use-add-to-cart';
 import { formatKz } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { cn, focusRing } from '@/lib/utils';
@@ -77,8 +77,12 @@ function Photos({ product }: { product: ProductDetail }) {
   );
 }
 
-/** s-cta: quantidade, total e «Adicionar ao carrinho». Esgotado, só o botão desativado. */
+/**
+ * s-cta: quantidade, total e «Adicionar ao carrinho». Esgotado, só o botão desativado. Num
+ * produto da própria loja, a barra não aparece.
+ */
 function BuyBar({ product }: { product: ProductDetail }) {
+  const cart = useAddToCartAction(product);
   const [rawQty, setQty] = useState(1);
   const soldOut = product.stock <= 0;
   // Um refetch pode baixar o stock abaixo da quantidade escolhida.
@@ -89,6 +93,7 @@ function BuyBar({ product }: { product: ProductDetail }) {
     'disabled:cursor-not-allowed disabled:text-line-muted',
     focusRing,
   );
+  if (cart.hidden) return null;
   return (
     <div className="flex flex-col gap-2.5 border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[max(--spacing(4.5),env(safe-area-inset-bottom))]">
       {!soldOut && (
@@ -130,9 +135,15 @@ function BuyBar({ product }: { product: ProductDetail }) {
           </span>
         </div>
       )}
-      <Button className="w-full" disabled={soldOut} onClick={comingSoon}>
+      <Button
+        className="w-full"
+        disabled={soldOut}
+        loading={cart.adding}
+        onClick={() => cart.add(qty)}
+      >
         {soldOut ? 'Esgotado' : 'Adicionar ao carrinho'}
       </Button>
+      {cart.sheet}
     </div>
   );
 }

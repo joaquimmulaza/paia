@@ -14,6 +14,10 @@ const api = vi.hoisted(() => ({
   listFeaturedStores: vi.fn(),
 }));
 vi.mock('@/features/catalog/api', () => api);
+// Visitante: o carrinho e o «Adicionar» não pedem nada à base.
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ session: null, loading: false }),
+}));
 
 import { HomePage } from '@/features/catalog/HomePage';
 
@@ -140,13 +144,13 @@ describe('HomePage (C01)', () => {
     );
   });
 
-  it('o botão de adicionar das novidades mostra «Disponível em breve»', async () => {
+  it('o botão de adicionar das novidades abre o C06 a quem não tem sessão', async () => {
     const user = userEvent.setup({ delay: null });
     renderHome();
     await user.click(
       await screen.findByRole('button', { name: 'Adicionar Produto 1 ao carrinho' }),
     );
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Entra para fazer o pedido' })).toBeInTheDocument();
   });
 
   it('«Quero vender» é uma ligação para /vender (o F2 já existe)', async () => {
@@ -160,15 +164,17 @@ describe('HomePage (C01)', () => {
     expect(screen.queryByText('Disponível em breve')).not.toBeInTheDocument();
   });
 
-  it('o cabeçalho tem o logótipo, as notificações e o carrinho, ambos «Disponível em breve»', async () => {
+  it('o cabeçalho tem o logótipo, as notificações («Disponível em breve») e o carrinho', async () => {
     const user = userEvent.setup({ delay: null });
     renderHome();
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('img', { name: 'PAIÁ' })).toBeInTheDocument();
     await user.click(within(header).getByRole('button', { name: 'Notificações' }));
     expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
-    await user.click(within(header).getByRole('button', { name: 'Carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Carrinho' })).toHaveAttribute(
+      'href',
+      '/carrinho',
+    );
   });
 
   it('«Lojas da comunidade» mostra um StoreCard por destaque, pela ordem devolvida', async () => {

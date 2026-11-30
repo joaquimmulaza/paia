@@ -14,6 +14,10 @@ const api = vi.hoisted(() => ({
   listFeaturedStores: vi.fn(),
 }));
 vi.mock('@/features/catalog/api', () => api);
+// Visitante: o carrinho e o «Adicionar» não pedem nada à base.
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ session: null, loading: false }),
+}));
 
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 
@@ -92,13 +96,13 @@ beforeEach(() => {
 
 describe('ExplorePage (C02)', () => {
   it('o h1 é «Explorar», o separador diz «Explorar · PAIÁ», há carrinho e o separador ativo é Explorar', async () => {
-    const user = userEvent.setup({ delay: null });
     renderExplore();
     expect(screen.getByRole('heading', { level: 1, name: 'Explorar' })).toBeInTheDocument();
     expect(document.title).toBe('Explorar · PAIÁ');
     expect(screen.getByRole('link', { name: /Explorar/ })).toHaveAttribute('aria-current', 'page');
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('link', { name: 'Carrinho' }),
+    ).toHaveAttribute('href', '/carrinho');
   });
 
   it('escrever «bolo» põe ?q=bolo no URL depois da pausa, sem nova entrada no histórico', async () => {

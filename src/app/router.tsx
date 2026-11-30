@@ -7,6 +7,9 @@ import { ProfilePage } from '@/features/auth/ProfilePage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
+import { CartPage } from '@/features/cart/CartPage';
+import { CheckoutDonePage } from '@/features/cart/CheckoutDonePage';
+import { CheckoutPage } from '@/features/cart/CheckoutPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 import { HomePage } from '@/features/catalog/HomePage';
 import { ProductPage } from '@/features/catalog/ProductPage';
@@ -32,6 +35,31 @@ export const routes: RouteObject[] = [
   { path: '/produto/:id', element: <ProductPage /> },
   { path: '/loja/:slug', element: <StorePage /> },
   { path: '/pedidos', element: <PlaceholderPage active="pedidos" /> },
+  // Carrinho e checkout (C07–C09, S02): só com sessão; o visitante passa pelo C06.
+  {
+    path: '/carrinho',
+    element: (
+      <RequireAuth>
+        <CartPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/checkout/entrega',
+    element: (
+      <RequireAuth>
+        <CheckoutPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/pedidos/enviados/:grupo',
+    element: (
+      <RequireAuth>
+        <CheckoutDonePage />
+      </RequireAuth>
+    ),
+  },
   {
     path: '/entrar',
     element: (
