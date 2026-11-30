@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 8 (carrinho e checkout: C06–C09, C07b, S02). A base de dados do F3 está completa (997 testes pgTAP).
+- **Tarefa seguinte:** Task 9 (pedidos do comprador: C10–C13, C11b, C11c, K06).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 a 7 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 a 8 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -89,6 +89,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 5. Leituras dos pedidos e notificações | `32e7f8c`, `de0a21f` |
 | 6. Camada de dados no cliente | `e21cbb8` |
 | 7. Recuperação da palavra-passe (K01b, K01c) | `5cd04c4`, `5b61bc2` |
+| 8. Carrinho e checkout (C06–C09, C07b, S02) | `d6fc31d`, `348b4d0` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -222,6 +223,12 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: `markNotificationsRead` envia em lotes de 200; a chave dos contactos é `['orders','contacts',id]`; as contagens e o carrinho só pedem dados com sessão (`enabled`) — custo: nenhum.
 - Ruling: o pedido da ligação de recuperação responde sempre «Vê o teu email» (não revela contas); só a rede, os 5xx e o limite (qualquer 429) mostram erro — custo: um erro de configuração do email fica escondido.
 - Ruling: `/recuperar` lê ele próprio o fragmento da ligação (o cliente tem `detectSessionInUrl: false`), limpa-o do endereço antes de mostrar nada, e só mostra o formulário a uma sessão de recuperação (`amr` com `recovery` ou `otp`); `current_password_required` e `reauthentication_needed` mostram «Esta ligação já não serve» — custo: quem volta depois de a sessão expirar pede outra ligação.
+- Ruling: o C08 fixa o carrinho que mostrou ao abrir (totais e `expected_total_kz` saem dele, sem releitura ao voltar ao separador); uma releitura com outro preço mostra «O preço mudou» antes de enviar — custo: uma mudança de quantidade noutro separador só aparece pelo erro do servidor.
+- Ruling: o `request_id` do envio fica no sessionStorage, ligado ao carrinho, é reutilizado só depois de um erro de rede, caduca ao fim de 30 min e é apagado sempre que o carrinho aparece vazio depois de uma tentativa — custo: nenhum.
+- Ruling: no `PRICE_CHANGED`, o produto nomeado é o que mudou de preço entre o C08 e o carrinho relido; depois de `INVALID_TIME`, todas as lojas voltam a «O mais cedo possível» — custo: nenhum.
+- Ruling: o produto escolhido por um visitante (C06) fica no sessionStorage durante 30 min e entra no carrinho depois de entrar ou de criar conta (a criação de conta respeita `?voltar=`) — custo: nenhum.
+- Ruling: um produto da própria loja reconhece-se pelo endereço da loja (os tipos do catálogo não trazem o id da loja); o contador do carrinho conta linhas — custo: nenhum.
+- Ruling: `list_my_orders` devolve também o local (bloco, sala, ponto de encontro), para o C09 o mostrar como no canvas — custo: nenhum.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
@@ -277,6 +284,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A verificação de diferenças nos tokens e nos tipos compara a árvore de trabalho com o índice; a pré-verificação aceita `VAR=""`.
 
 ## Decisões pendentes do responsável
+
+### Pendente do responsável (F3)
+
+- **Textos novos da Task 8, que o canvas não tinha:** os singulares («1 produto mudou desde que o juntaste. Corrige-o para continuar.», «Pedido enviado», «Enviámos 1 pedido. O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.»); «[produto] já não está à venda.»; «Esgotado» e «Esgotou entretanto.» (à venda com stock 0); o carrinho vazio («Junta produtos das lojas da universidade e envia o pedido daqui.» com «Explorar produtos»); «Estes pedidos não existem ou não são teus.» (C09); a opção «A hora escolhida». O C06 diz «Depois de entrares, [produto] vai para o carrinho.», sem o artigo «a», porque o artigo depende do produto.
 
 ### Pendente do responsável (F2)
 
