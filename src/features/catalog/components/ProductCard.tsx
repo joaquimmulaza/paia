@@ -1,8 +1,8 @@
 // Design system: CartaoProduto (p-pcard).
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { comingSoon } from '@/components/paia/ComingSoon';
 import { Button } from '@/components/ui/button';
+import { useAddToCartAction } from '@/features/cart/use-add-to-cart';
 import { formatKz } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { isNew, stockLabel } from '../labels';
@@ -34,6 +34,7 @@ const stretchedLink = [
 export function ProductCard({ product, showStore = false, className }: ProductCardProps) {
   const stock = stockLabel(product.stock);
   const soldOut = stock.kind === 'soldout';
+  const cart = useAddToCartAction(product);
   const tag =
     stock.kind === 'soldout'
       ? { className: tagClass.soldout, text: stock.text }
@@ -83,20 +84,25 @@ export function ProductCard({ product, showStore = false, className }: ProductCa
             {formatKz(product.priceKz)}
             {soldOut && <span className="sr-only"> · indisponível</span>}
           </span>
-          {/* Fica acima da ligação esticada e é a sua própria paragem de Tab. */}
-          <Button
-            variant="icon"
-            className="relative z-1 ml-auto"
-            aria-label={
-              soldOut ? `${product.name} esgotado` : `Adicionar ${product.name} ao carrinho`
-            }
-            disabled={soldOut}
-            onClick={comingSoon}
-          >
-            <Plus aria-hidden="true" />
-          </Button>
+          {/* Fica acima da ligação esticada e é a sua própria paragem de Tab. Num produto da
+              própria loja não há botão: não se compra a si próprio. */}
+          {!cart.hidden && (
+            <Button
+              variant="icon"
+              className="relative z-1 ml-auto"
+              aria-label={
+                soldOut ? `${product.name} esgotado` : `Adicionar ${product.name} ao carrinho`
+              }
+              disabled={soldOut}
+              loading={cart.adding}
+              onClick={() => cart.add(1)}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </div>
+      {cart.sheet}
     </article>
   );
 }

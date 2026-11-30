@@ -2,11 +2,18 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-do
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
 import { FeaturesPage } from '@/features/admin/FeaturesPage';
 import { RequireAdmin } from '@/features/admin/RequireAdmin';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ProfilePage } from '@/features/auth/ProfilePage';
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
+import { CartPage } from '@/features/cart/CartPage';
+import { CheckoutDonePage } from '@/features/cart/CheckoutDonePage';
+import { CheckoutPage } from '@/features/cart/CheckoutPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 import { HomePage } from '@/features/catalog/HomePage';
+import { OrderPage } from '@/features/orders/OrderPage';
+import { OrdersPage } from '@/features/orders/OrdersPage';
 import { ProductPage } from '@/features/catalog/ProductPage';
 import { StorePage } from '@/features/catalog/StorePage';
 import { StoresPage } from '@/features/catalog/StoresPage';
@@ -20,7 +27,6 @@ import { StoreRequestViewPage } from '@/features/seller/StoreRequestViewPage';
 import { StoreStatusPage } from '@/features/seller/StoreStatusPage';
 import { RequireAuth, RequireGuest } from './guards';
 import { NotFoundPage } from './NotFoundPage';
-import { PlaceholderPage } from './PlaceholderPage';
 import { routerFuture } from './router-future';
 
 export const routes: RouteObject[] = [
@@ -29,7 +35,48 @@ export const routes: RouteObject[] = [
   { path: '/lojas', element: <StoresPage /> },
   { path: '/produto/:id', element: <ProductPage /> },
   { path: '/loja/:slug', element: <StorePage /> },
-  { path: '/pedidos', element: <PlaceholderPage active="pedidos" /> },
+  // Pedidos do comprador (C10–C13, K06): só com sessão.
+  {
+    path: '/pedidos',
+    element: (
+      <RequireAuth>
+        <OrdersPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/pedidos/:codigo',
+    element: (
+      <RequireAuth>
+        <OrderPage />
+      </RequireAuth>
+    ),
+  },
+  // Carrinho e checkout (C07–C09, S02): só com sessão; o visitante passa pelo C06.
+  {
+    path: '/carrinho',
+    element: (
+      <RequireAuth>
+        <CartPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/checkout/entrega',
+    element: (
+      <RequireAuth>
+        <CheckoutPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/pedidos/enviados/:grupo',
+    element: (
+      <RequireAuth>
+        <CheckoutDonePage />
+      </RequireAuth>
+    ),
+  },
   {
     path: '/entrar',
     element: (
@@ -38,6 +85,16 @@ export const routes: RouteObject[] = [
       </RequireGuest>
     ),
   },
+  {
+    path: '/esqueci',
+    element: (
+      <RequireGuest>
+        <ForgotPasswordPage />
+      </RequireGuest>
+    ),
+  },
+  // Aberta: a ligação do email traz os tokens no fragmento e a página abre a sessão sozinha.
+  { path: '/recuperar', element: <ResetPasswordPage /> },
   {
     path: '/criar-conta',
     element: (

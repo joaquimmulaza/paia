@@ -17,6 +17,11 @@ export default defineConfig({
     baseURL,
     locale: 'pt-AO',
     trace: 'retain-on-failure',
+    // Num ambiente que já tem um Chromium de outra versão do Playwright (por exemplo, uma
+    // sessão na nuvem), `PW_CHROMIUM_PATH` aponta para ele. Sem a variável, nada muda.
+    ...(process.env.PW_CHROMIUM_PATH
+      ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } }
+      : {}),
   },
   projects: [{ name: 'mobile', use: { ...devices['Pixel 7'] } }],
   webServer: {

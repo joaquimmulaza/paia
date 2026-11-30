@@ -2,7 +2,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useId, useRef, useState } from 'react';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
 import { PageShell } from '@/components/paia/PageShell';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn, focusRing } from '@/lib/utils';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { signUp } from './api';
+import { safeRedirect } from './redirect';
 import { AuthErrorAlert, errorMessage } from './AuthErrorAlert';
 import { AFFILIATION_LABEL } from './labels';
 import { signUpSchema, type Affiliation, type SignUpFormValues, type SignUpInput } from './schemas';
@@ -41,6 +42,7 @@ type AcademicKey = keyof typeof ACADEMIC_FIELDS;
 export function SignUpPage() {
   useDocumentTitle('Criar conta');
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [serverError, setServerError] = useState<string | null>(null);
   const sending = useRef(false);
   const affiliationLabelId = useId();
@@ -73,7 +75,7 @@ export function SignUpPage() {
     setServerError(null);
     try {
       await signUp(values);
-      navigate('/perfil', { replace: true });
+      navigate(safeRedirect(params.get('voltar')), { replace: true });
     } catch (error) {
       setServerError(errorMessage(error));
     } finally {

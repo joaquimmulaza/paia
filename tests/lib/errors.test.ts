@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { translateAuthError, translateDbError } from '@/lib/errors';
+import { MESSAGES, translateAuthError, translateDbError } from '@/lib/errors';
 
 const GENERIC = 'Algo correu mal. Tenta outra vez.';
 
@@ -89,5 +89,67 @@ describe('erro genérico do trigger no registo', () => {
     expect(translateAuthError({ message: 'Database error saving new user' })).toBe(
       'Não foi possível criar a conta. Revê os dados e tenta outra vez.',
     );
+  });
+});
+
+describe('códigos do carrinho e dos pedidos (X03)', () => {
+  it.each([
+    ['OUT_OF_STOCK', 'Um produto esgotou entretanto. Revê o carrinho.'],
+    ['PRODUCT_UNAVAILABLE', 'Já não está à venda.'],
+    ['PRICE_CHANGED', 'Um preço mudou. Revê o total e envia outra vez.'],
+    ['RATE_LIMITED', 'Fizeste muitos pedidos na última hora. Espera um pouco e tenta outra vez.'],
+    ['OWN_STORE', 'Não podes comprar na tua própria loja.'],
+    ['INVALID_QUANTITY', 'Escolhe entre 1 e 99.'],
+    ['CART_FULL', 'O carrinho já tem 50 produtos. Envia ou remove alguns antes de juntar mais.'],
+    ['CART_EMPTY', 'O carrinho está vazio.'],
+    ['INVALID_DELIVERY', 'Revê os dados da entrega.'],
+    ['INVALID_TIME', 'Escolhe uma hora mais tarde do que agora.'],
+    ['LOCATION_NOT_AGREED', 'Primeiro combinem o local. Depois marca como pronto.'],
+    ['LOCATION_LOCKED', 'O local já não pode mudar: o pedido está pronto para entregar.'],
+    ['REASON_REQUIRED', 'Escolhe o motivo para cancelar.'],
+    ['PRODUCT_HAS_ORDERS', 'Este produto já teve pedidos. Oculta-o em vez de o apagar.'],
+    ['INVALID_FILTER', GENERIC],
+    ['INVALID_INPUT', GENERIC],
+  ])('translateDbError(%s)', (code, expected) => {
+    expect(translateDbError(code)).toBe(expected);
+  });
+
+  it('com o nome do produto', () => {
+    expect(MESSAGES.outOfStock('Bolo de ginguba')).toBe(
+      'Bolo de ginguba esgotou entretanto. Os outros produtos continuam no carrinho.',
+    );
+    expect(MESSAGES.priceChanged('Bolo de ginguba')).toBe(
+      'O preço de Bolo de ginguba mudou. Revê o total e envia outra vez.',
+    );
+  });
+
+  it('no contexto do pedido, a transição, a proposta desatualizada e a loja têm o texto do pedido', () => {
+    expect(translateDbError('INVALID_TRANSITION', 'order')).toBe(
+      'Este pedido mudou. Atualizámos o estado.',
+    );
+    expect(translateDbError('STALE_PROPOSAL', 'order')).toBe(
+      'Este pedido mudou. Atualizámos o estado.',
+    );
+    expect(translateDbError('STORE_NOT_APPROVED', 'order')).toBe(
+      'Esta loja não está a aceitar pedidos agora.',
+    );
+    // Os outros códigos são os de sempre.
+    expect(translateDbError('NOT_FOUND', 'order')).toBe('Não encontrámos o que procuras.');
+    expect(translateDbError('xyz', 'order')).toBe(GENERIC);
+  });
+
+  it('fora do pedido, os textos da loja do F2 não mudam', () => {
+    expect(translateDbError('INVALID_TRANSITION')).toBe(
+      'Esta loja já não pode ser enviada para análise.',
+    );
+    expect(translateDbError('STORE_NOT_APPROVED')).toBe('Esta loja não está aprovada.');
+  });
+});
+
+describe('translateAuthError: limite de emails de recuperação', () => {
+  it('traduz over_email_send_rate_limit e a mensagem do GoTrue', () => {
+    const msg = 'Pediste muitas ligações. Espera um minuto e tenta outra vez.';
+    expect(translateAuthError({ code: 'over_email_send_rate_limit' })).toBe(msg);
+    expect(translateAuthError({ message: 'email rate limit exceeded' })).toBe(msg);
   });
 });

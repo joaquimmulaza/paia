@@ -14,6 +14,10 @@ const api = vi.hoisted(() => ({
   listFeaturedStores: vi.fn(),
 }));
 vi.mock('@/features/catalog/api', () => api);
+// Visitante: o carrinho e o «Adicionar» não pedem nada à base.
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ session: null, loading: false }),
+}));
 
 import { StoresPage } from '@/features/catalog/StoresPage';
 
@@ -65,12 +69,12 @@ beforeEach(() => {
 
 describe('StoresPage (C05)', () => {
   it('o h1 é «Lojas», o título do separador é «Lojas · PAIÁ» e o cabeçalho tem o carrinho', async () => {
-    const user = userEvent.setup({ delay: null });
     renderStores();
     expect(screen.getByRole('heading', { level: 1, name: 'Lojas' })).toBeInTheDocument();
     expect(document.title).toBe('Lojas · PAIÁ');
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Carrinho' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('link', { name: 'Carrinho' }),
+    ).toHaveAttribute('href', '/carrinho');
   });
 
   it('mostra a nota sobre as lojas aprovadas', async () => {

@@ -1,12 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { auth, rpc } = vi.hoisted(() => ({
-  auth: { signUp: vi.fn(), signInWithPassword: vi.fn(), signOut: vi.fn() },
+  auth: {
+    signUp: vi.fn(),
+    signInWithPassword: vi.fn(),
+    signOut: vi.fn(),
+    resetPasswordForEmail: vi.fn(),
+    setSession: vi.fn(),
+    getSession: vi.fn(),
+    updateUser: vi.fn(),
+  },
   rpc: vi.fn(),
 }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth, rpc } }));
 
-import { getMyProfile, signIn, signOut, signUp } from '@/features/auth/api';
+import {
+  getMyProfile,
+  hasRecoverySession,
+  LINK_EXPIRED,
+  requestPasswordReset,
+  signIn,
+  signOut,
+  signUp,
+  startRecoverySession,
+  updatePassword,
+} from '@/features/auth/api';
 import type { SignUpInput } from '@/features/auth/schemas';
 
 const student: SignUpInput = {
@@ -179,4 +197,115 @@ describe('getMyProfile', () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'relation x does not exist' } });
     await expect(getMyProfile()).rejects.toThrow('Algo correu mal. Tenta outra vez.');
   });
+});
+
+describe('recuperação da palavra-passe', () => {
+  it('requestPasswordReset pede a ligação com o redirectTo para /recuperar', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+    await requestPasswordReset('maria@example.com');
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('maria@example.com', {
+      redirectTo: `${window.location.origin}/recuperar`,
+    });
+  });
+
+  it('requestPasswordReset engole «utilizador inexistente» (sem enumeração de contas)', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      error: { code: 'user_not_found', message: 'User not found', status: 400 },
+    });
+    await expect(requestPasswordReset('ninguem@example.com')).resolves.toBeUndefined();
+  });
+
+  it('requestPasswordReset mostra o limite do GoTrue em PT-AO', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      error: { code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
+    });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('requestPasswordReset: falha de rede vira a mensagem genérica', async () => {
+    auth.resetPasswordForEmail.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Algo correu mal. Tenta outra vez.',
+    );
+  });
+
+  it('startRecoverySession chama setSession com os dois tokens', async () => {
+    auth.setSession.mockResolvedValue({ error: null });
+    await startRecoverySession('AAA', 'RRR');
+    expect(auth.setSession).toHaveBeenCalledWith({ access_token: 'AAA', refresh_token: 'RRR' });
+  });
+
+  it('startRecoverySession falha se o GoTrue recusar os tokens, sem os repetir na mensagem', async () => {
+    auth.setSession.mockResolvedValue({ error: { message: 'invalid JWT AAA' } });
+    await expect(startRecoverySession('AAA', 'RRR')).rejects.toThrow(
+      expect.not.objectContaining({ message: expect.stringContaining('AAA') }),
+    );
+  });
+
+  function jwt(amr: unknown) {
+    const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '');
+    return `${b64({ alg: 'HS256' })}.${b64({ amr })}.sig`;
+  }
+
+  it('hasRecoverySession: só amr com otp ou recovery conta', async () => {
+    const withAmr = (amr: unknown) =>
+      auth.getSession.mockResolvedValue({
+        data: { session: { access_token: jwt(amr) } },
+        error: null,
+      });
+    withAmr([{ method: 'otp', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(true);
+    withAmr([{ method: 'recovery', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(true);
+    withAmr([{ method: 'password', timestamp: 1 }]);
+    expect(await hasRecoverySession()).toBe(false);
+    withAmr(undefined);
+    expect(await hasRecoverySession()).toBe(false);
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 'lixo' } }, error: null });
+    expect(await hasRecoverySession()).toBe(false);
+    auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    expect(await hasRecoverySession()).toBe(false);
+  });
+
+  it('requestPasswordReset: qualquer 429 é o limite, mesmo sem código', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'x', status: 429 } });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('requestPasswordReset: 5xx dá a mensagem genérica', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'boom', status: 503 } });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Algo correu mal. Tenta outra vez.',
+    );
+  });
+
+  it('updatePassword chama updateUser e traduz weak_password', async () => {
+    auth.updateUser.mockResolvedValue({ error: null });
+    await updatePassword('nova-palavra-1');
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'nova-palavra-1' });
+    auth.updateUser.mockResolvedValue({ error: { code: 'weak_password', message: 'x' } });
+    await expect(updatePassword('abc')).rejects.toThrow('Pelo menos 8 caracteres.');
+  });
+
+  it('updatePassword traduz same_password', async () => {
+    auth.updateUser.mockResolvedValue({ error: { code: 'same_password', message: 'x' } });
+    await expect(updatePassword('igual-123')).rejects.toThrow(
+      'Escolhe uma palavra-passe diferente da atual.',
+    );
+  });
+
+  it.each(['current_password_required', 'reauthentication_needed'])(
+    'updatePassword: %s marca a ligação como expirada',
+    async (code) => {
+      auth.updateUser.mockResolvedValue({ error: { code, message: 'x' } });
+      await expect(updatePassword('nova-palavra-1')).rejects.toMatchObject({
+        message: 'Esta ligação já não serve. Pede uma nova para mudar a palavra-passe.',
+        code: LINK_EXPIRED,
+      });
+    },
+  );
 });

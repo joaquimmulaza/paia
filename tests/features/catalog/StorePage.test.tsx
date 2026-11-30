@@ -14,6 +14,10 @@ const api = vi.hoisted(() => ({
   listFeaturedStores: vi.fn(),
 }));
 vi.mock('@/features/catalog/api', () => api);
+// Visitante: o carrinho e o «Adicionar» não pedem nada à base.
+vi.mock('@/features/auth/AuthProvider', () => ({
+  useAuth: () => ({ session: null, loading: false }),
+}));
 
 import { StorePage } from '@/features/catalog/StorePage';
 
@@ -160,7 +164,10 @@ describe('StorePage (C04), conteúdo', () => {
     await ready();
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: 'Voltar' })).toBeInTheDocument();
-    expect(within(header).getByRole('button', { name: 'Carrinho' })).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Carrinho' })).toHaveAttribute(
+      'href',
+      '/carrinho',
+    );
     await user.click(screen.getByRole('button', { name: 'Denunciar loja' }));
     expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
   });

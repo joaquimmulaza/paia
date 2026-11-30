@@ -1,6 +1,6 @@
 // Ecrã K01 · Entrar.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
@@ -28,7 +28,6 @@ export function SignInPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const sending = useRef(false);
-  const forgotNoteId = useId();
 
   const form = useForm<SignInInput>({
     resolver: zodResolver(signInSchema),
@@ -112,21 +111,9 @@ export function SignInPage() {
             )}
           />
 
-          <div className="-mt-1.5 flex flex-wrap items-center gap-x-2">
-            {/* Sem destino nesta fase: fica focável (aria-disabled) para a nota ser lida. */}
-            <Button
-              variant="link"
-              size="sm"
-              aria-disabled="true"
-              aria-describedby={forgotNoteId}
-              onClick={(event) => event.preventDefault()}
-            >
-              Esqueci-me da palavra-passe
-            </Button>
-            <p id={forgotNoteId} className="m-0 font-body text-small font-medium text-ink-muted">
-              Disponível em breve
-            </p>
-          </div>
+          <Button asChild variant="link" size="sm" className="-mt-1.5 self-start">
+            <Link to="/esqueci">Esqueci-me da palavra-passe</Link>
+          </Button>
 
           <AuthErrorAlert message={serverError} />
           <Button type="submit" variant="primary" loading={submitting} className="w-full">

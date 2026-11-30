@@ -58,6 +58,45 @@ export const MESSAGES = {
     n === 1
       ? 'Falta preencher 1 campo. Corrige-o e envia outra vez.'
       : `Falta preencher ${n} campos. Corrige-os e envia outra vez.`,
+  // F3 (folha X03): carrinho, checkout e pedidos.
+  /** Com o nome do produto quando o ecrã o sabe (relê o carrinho); sem nome, a frase genérica. */
+  outOfStock: (name?: string) =>
+    name
+      ? `${name} esgotou entretanto. Os outros produtos continuam no carrinho.`
+      : 'Um produto esgotou entretanto. Revê o carrinho.',
+  productUnavailable: 'Já não está à venda.',
+  /** O produto do servidor é aproximado (Ruling 16): o ecrã relê o carrinho para o nomear. */
+  priceChanged: (name?: string) =>
+    name
+      ? `O preço de ${name} mudou. Revê o total e envia outra vez.`
+      : 'Um preço mudou. Revê o total e envia outra vez.',
+  /** Limite de emails de recuperação do GoTrue (K01b). */
+  /** Ligação de recuperação sem efeito (sessão que não veio dela, ou já gasta). */
+  linkNoLongerValid: 'Esta ligação já não serve. Pede uma nova para mudar a palavra-passe.',
+  samePassword: 'Escolhe uma palavra-passe diferente da atual.',
+  resetRateLimited: 'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+  rateLimited: 'Fizeste muitos pedidos na última hora. Espera um pouco e tenta outra vez.',
+  ownStore: 'Não podes comprar na tua própria loja.',
+  invalidQuantity: 'Escolhe entre 1 e 99.',
+  cartFull: 'O carrinho já tem 50 produtos. Envia ou remove alguns antes de juntar mais.',
+  cartEmpty: 'O carrinho está vazio.',
+  /** Junto a `cartEmpty`, depois de um envio que pode ter passado. */
+  cartEmptyAfterSend: 'Vê se o pedido já aparece em Os meus pedidos.',
+  invalidDelivery: 'Revê os dados da entrega.',
+  /** C08 e C11b: os campos do local (folha X03). */
+  buildingRequired: 'Escreve o bloco.',
+  roomRequired: 'Escreve a sala.',
+  meetingPointRequired: 'Escreve onde se encontram.',
+  invalidTime: 'Escolhe uma hora mais tarde do que agora.',
+  /** Ao confirmar um local cuja hora já passou. */
+  timePassed: 'A hora pedida já passou.',
+  /** INVALID_TRANSITION e STALE_PROPOSAL no pedido: o ecrã relê o pedido. */
+  orderChanged: 'Este pedido mudou. Atualizámos o estado.',
+  locationNotAgreed: 'Primeiro combinem o local. Depois marca como pronto.',
+  locationLocked: 'O local já não pode mudar: o pedido está pronto para entregar.',
+  reasonRequired: 'Escolhe o motivo para cancelar.',
+  storeNotAcceptingOrders: 'Esta loja não está a aceitar pedidos agora.',
+  productHasOrders: 'Este produto já teve pedidos. Oculta-o em vez de o apagar.',
   /** `mb` com vírgula decimal quando não é inteiro (por exemplo 16,3). */
   imageTooLarge: (mb: number) =>
     `A imagem tem ${Number.isInteger(mb) ? mb : mb.toFixed(1).replace('.', ',')} MB. Escolhe uma com até 15 MB.`,
@@ -71,12 +110,18 @@ const AUTH_BY_CODE: Record<string, string> = {
   weak_password: MESSAGES.weakPassword,
   // Entrada que o GoTrue recusa (por exemplo, palavra-passe longa demais): sem detalhe técnico.
   validation_failed: MESSAGES.generic,
+  over_email_send_rate_limit: MESSAGES.resetRateLimited,
+  over_request_rate_limit: MESSAGES.resetRateLimited,
+  current_password_required: MESSAGES.linkNoLongerValid,
+  reauthentication_needed: MESSAGES.linkNoLongerValid,
+  same_password: MESSAGES.samePassword,
 };
 
 const AUTH_BY_MESSAGE: Record<string, string> = {
   'Invalid login credentials': MESSAGES.invalidCredentials,
   'User already registered': MESSAGES.signUpFailed,
   'Email not confirmed': MESSAGES.emailNotConfirmed,
+  'email rate limit exceeded': MESSAGES.resetRateLimited,
   'Database error saving new user': MESSAGES.signUpDataRejected,
 };
 
@@ -106,7 +151,37 @@ const DB_BY_CODE: Record<string, string> = {
   CATEGORY_NOT_FOUND: MESSAGES.categoryNotFound,
   ALREADY_DECIDED: MESSAGES.alreadyDecided,
   MESSAGE_REQUIRED: MESSAGES.messageRequired,
+  OUT_OF_STOCK: MESSAGES.outOfStock(),
+  PRODUCT_UNAVAILABLE: MESSAGES.productUnavailable,
+  PRICE_CHANGED: MESSAGES.priceChanged(),
+  RATE_LIMITED: MESSAGES.rateLimited,
+  OWN_STORE: MESSAGES.ownStore,
+  INVALID_QUANTITY: MESSAGES.invalidQuantity,
+  CART_FULL: MESSAGES.cartFull,
+  CART_EMPTY: MESSAGES.cartEmpty,
+  INVALID_DELIVERY: MESSAGES.invalidDelivery,
+  INVALID_TIME: MESSAGES.invalidTime,
+  LOCATION_NOT_AGREED: MESSAGES.locationNotAgreed,
+  LOCATION_LOCKED: MESSAGES.locationLocked,
+  REASON_REQUIRED: MESSAGES.reasonRequired,
+  PRODUCT_HAS_ORDERS: MESSAGES.productHasOrders,
+  // Só aparecem por erro de programação: texto genérico, mas são códigos conhecidos.
+  INVALID_FILTER: MESSAGES.generic,
+  INVALID_INPUT: MESSAGES.generic,
 };
+
+/**
+ * No carrinho e nos pedidos, alguns códigos do F2 têm outro sentido: INVALID_TRANSITION é o
+ * pedido que mudou (não a loja), e STORE_NOT_APPROVED é a loja que não aceita pedidos.
+ */
+const ORDER_BY_CODE: Record<string, string> = {
+  INVALID_TRANSITION: MESSAGES.orderChanged,
+  STALE_PROPOSAL: MESSAGES.orderChanged,
+  STORE_NOT_APPROVED: MESSAGES.storeNotAcceptingOrders,
+};
+
+/** Onde o erro aconteceu, quando o mesmo código tem textos diferentes. */
+export type ErrorContext = 'order';
 
 function lookup(table: Record<string, string>, key: string | undefined): string | undefined {
   return key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
@@ -119,8 +194,9 @@ export function translateAuthError(err: { message?: string; code?: string } | nu
 }
 
 /** Traduz os códigos de erro levantados pelas funções e triggers da base de dados. */
-export function translateDbError(code: string): string {
-  return lookup(DB_BY_CODE, code) ?? MESSAGES.generic;
+export function translateDbError(code: string, context?: ErrorContext): string {
+  const own = context === 'order' ? lookup(ORDER_BY_CODE, code) : undefined;
+  return own ?? lookup(DB_BY_CODE, code) ?? MESSAGES.generic;
 }
 
 /** Verdadeiro se o código é um dos que a base de dados levanta (e que `translateDbError` conhece). */

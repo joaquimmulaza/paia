@@ -13,14 +13,15 @@ vi.mock('@/features/auth/api', () => api);
 import { SignUpPage } from '@/features/auth/SignUpPage';
 import { renderRoutes } from '../../utils/renderRoutes';
 
-function mount() {
+function mount(entry = '/criar-conta') {
   return renderRoutes(
     [
       { path: '/criar-conta', element: <SignUpPage /> },
       { path: '/perfil', element: <p>Página do perfil</p> },
       { path: '/entrar', element: <p>Página de entrada</p> },
+      { path: '/carrinho', element: <p>Página do carrinho</p> },
     ],
-    '/criar-conta',
+    entry,
   );
 }
 
@@ -150,6 +151,27 @@ describe('SignUpPage (K02)', () => {
     await act(async () => pending.resolve());
     expect(await screen.findByText('Página do perfil')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/perfil');
+  });
+
+  it('com ?voltar=/carrinho (C06 «Criar conta»), segue para o carrinho', async () => {
+    const user = userEvent.setup({ delay: null });
+    api.signUp.mockResolvedValue(undefined);
+    const { router } = mount('/criar-conta?voltar=%2Fcarrinho');
+    await screen.findByLabelText('Curso');
+    await fillStudent(user);
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    expect(await screen.findByText('Página do carrinho')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/carrinho');
+  });
+
+  it('um ?voltar= para fora da aplicação vai para /perfil', async () => {
+    const user = userEvent.setup({ delay: null });
+    api.signUp.mockResolvedValue(undefined);
+    mount('/criar-conta?voltar=%2F%2Fevil.com');
+    await screen.findByLabelText('Curso');
+    await fillStudent(user);
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    expect(await screen.findByText('Página do perfil')).toBeInTheDocument();
   });
 
   it('professor que preencheu dados académicos antes de mudar não os envia', async () => {

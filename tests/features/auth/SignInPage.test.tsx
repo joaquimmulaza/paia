@@ -87,11 +87,12 @@ describe('SignInPage (K01)', () => {
     expect(password).toHaveAttribute('type', 'password');
   });
 
-  it('Esqueci-me da palavra-passe está desativado, com a nota ligada', async () => {
+  it('Esqueci-me da palavra-passe é uma ligação para /esqueci', async () => {
     mount();
-    const forgot = await screen.findByRole('button', { name: 'Esqueci-me da palavra-passe' });
-    expect(forgot).toHaveAttribute('aria-disabled', 'true');
-    expect(forgot).toHaveAccessibleDescription('Disponível em breve');
+    expect(
+      await screen.findByRole('link', { name: 'Esqueci-me da palavra-passe' }),
+    ).toHaveAttribute('href', '/esqueci');
+    expect(screen.queryByText('Disponível em breve')).not.toBeInTheDocument();
   });
 
   it('tem as ligações Criar conta e Continuar sem conta', async () => {

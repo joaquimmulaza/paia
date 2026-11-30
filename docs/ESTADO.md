@@ -6,13 +6,15 @@
 
 ## Agora
 
-- **Fase atual:** F2 · Vender, **em revisão** no branch `f2-vender`: as 8 tarefas estão feitas (ver abaixo). Falta a revisão final do branch (`code-review` nível `high` e `security-review`), uma vaga de correções e a decisão do responsável sobre o merge. Desenho aprovado (`docs/superpowers/specs/2026-11-28-f2-vender-design.md`) e plano escrito. O âmbito está no spec, secção 19: candidatura, decisão do admin, painel, produtos e envio de imagens (ecrãs V01–V06, A01, C06).
-- **Tarefa seguinte:** revisão final do branch `f2-vender` contra `main`, uma vaga de correções e `npm run verify`. Depois, e só com autorização explícita do responsável, o merge em `main` e a aplicação da migração `20261128000000_f2_vender.sql` no Supabase remoto (**o remoto ainda não a recebeu**; está em F0+F1). O plano está em `docs/superpowers/plans/2026-11-28-f2-vender.md`.
-- **Trabalho a meio:** nenhum.
+- **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
+- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
+- **Tarefa seguinte:** Task 10 (pedidos do vendedor: V04, V04c, V07–V09, V08b, V09b, V09c), **em pausa por ordem do responsável (2026-11-30)** até nova instrução. Faltam as Tasks 10, 11 e 12 e a revisão final do branch.
+- **Trabalho a meio:** nenhum. O F3 parou depois da Task 9, por ordem do responsável. O branch `claude/serene-cannon-ahzxid` foi junto em `main` em 2026-11-30, com autorização do responsável, e a migração do F3 foi aplicada no Supabase remoto (ver «Online»). Online, o comprador já tem carrinho, checkout e pedidos; o vendedor ainda não vê os pedidos recebidos (Task 10), e o sino ainda não abre as notificações (Task 11).
 - **Branches:**
-  - `main` tem F0 e F1;
-  - `f2-vender` tem o F2 completo, em revisão, sem push nem merge;
-  - `f0-fundacao` e `f1-catalogo` estão já juntos em `main` e não se escreve mais neles.
+  - `main` tem F0, F1 e F2;
+  - `claude/serene-cannon-ahzxid` tem a correção do «Quero vender» e o desenho do F3;
+  - `f0-fundacao`, `f1-catalogo` e `f2-vender` estão já juntos em `main` e não se escreve mais neles.
+- **Autorizações do responsável para o F3 (2026-11-28):** `pg_cron` para a conclusão automática, também no remoto; rotas do vendedor em `/vender/pedidos`. O responsável acrescentou `https://paia-ugs.vercel.app/recuperar` às Redirect URLs do Supabase remoto.
 
 ## Online (produção)
 
@@ -20,6 +22,7 @@
 - **Deploy:** o repositório `joaquimmulaza/paia` está ligado à Vercel por Git (2026-11-28). Cada push para `main` faz deploy de produção; os outros branches fazem deploys de pré-visualização.
 - **Variáveis na Vercel:** `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (a chave pública anon), em production e preview. Nenhuma chave secreta.
 - **`vercel.json`:** Vite, `npm run build`, `dist`, e rewrite de todas as rotas para `index.html` (SPA).
+- **F3 no remoto (2026-11-30, com autorização do responsável):** a migração `20261128100000_f3_pedidos.sql` foi aplicada numa só transação e a versão alinhada no histórico. A impressão (md5) das funções, políticas, permissões por tabela, coluna e função, colunas e CHECK de `public` e `private` é igual à local (`64a45fef…`), tirando o EXECUTE do `service_role` nas funções `public` (predefinição do Supabase). O job `paia-auto-complete` (`17 * * * *`, utilizador `postgres`) está ativo e `notifications` está na publicação `supabase_realtime`. Avisos de segurança: os esperados, mais «Leaked password protection» desligada (pertence ao painel de Auth; ver pontos adiados).
 - **Supabase remoto `paia` (`pkubomgkptdwlewgocqm`):** F0 e F1 aplicados em 2026-11-27, **sem o seed** (só as 8 categorias da migração). O catálogo online está vazio até F2.
   - O histórico remoto de migrações está alinhado com os ficheiros (`20261125000000_f0_base`, `20261126000000_f1_catalogo`), por isso `supabase db push` só aplica migrações novas.
   - Na aplicação houve uma correção de transporte (`f1_fix_unicode`): repôs os caracteres Unicode de `normalize_text` e `normalize_multiline`. O código das 23 funções, as políticas, os grants por coluna, as colunas e as categorias são iguais ao local (comparado por md5). Única diferença: o remoto dá também EXECUTE ao `service_role` nas funções `public` (predefinição do Supabase).
@@ -35,7 +38,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Por planear    | —                                                           |
+| F3 · Pedidos         | Em pausa (Tasks 1 a 9 feitas; faltam 10 a 12) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -77,6 +80,20 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 
 Última verificação completa: `npm run verify` com os 10 passos a passar: 476 testes Vitest, 344 pgTAP e 13 ponta a ponta, com axe sem violações.
 
+### F3 · Pedidos (branch `claude/serene-cannon-ahzxid`, em curso)
+
+| Tarefa | Commits |
+| --- | --- |
+| 2. Esquema dos pedidos, carrinho e RLS | `56e9b4b`, `c3c4090` |
+| 3. Checkout | `1cb5648`, `1091ee2` |
+| 4. Ciclo do pedido, acordo de local, contactos e conclusão automática | `79969f4`, `59344a2`, `6ef4f31` |
+| 5. Leituras dos pedidos e notificações | `32e7f8c`, `de0a21f` |
+| 6. Camada de dados no cliente | `e21cbb8` |
+| 7. Recuperação da palavra-passe (K01b, K01c) | `5cd04c4`, `5b61bc2` |
+| 8. Carrinho e checkout (C06–C09, C07b, S02) | `d6fc31d`, `348b4d0` |
+| 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
+| 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
+
 ### F2 · Vender (branch `f2-vender`, em revisão)
 
 | Tarefa                                                          | Commits                          |
@@ -90,6 +107,8 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 7. Candidaturas na administração (A01)                          | `b302cad`, `a700601`, `a46b584`  |
 | 8. Ponta a ponta, seed, acessibilidade, README e verificação    | `ca04441`                        |
 | Revisão final (code-review high + security-review) e correções  | `ecfb45c`, `89bf9ec`             |
+
+Correção depois do F2 (2026-11-28): o «Quero vender» da página Início (C01) ainda mostrava «Disponível em breve»; passou a ser uma ligação para `/vender`. Revi os outros avisos «Disponível em breve»: carrinho, adicionar ao carrinho, notificações, «Pedidos recebidos» no V04b e a página Pedidos ficam para o F3; denúncias para o F4; «Esqueci-me da palavra-passe» continua sem ecrã na aplicação para definir a nova palavra-passe (o email de recuperação chega, mas falta a página).
 
 Rotas novas: `/vender`, `/vender/pedido`, `/vender/estado`, `/vender/pedido/ver`, `/vender/loja`, `/vender/loja/editar`, `/vender/produtos`, `/vender/produtos/novo`, `/vender/produtos/:id` e `/admin/candidaturas`. Migração nova: `supabase/migrations/20261128000000_f2_vender.sql`. O `seed.sql` ganhou uma estudante sem loja (`sara@exemplo.test`) e o logótipo (um caminho, sem ficheiro) da loja pendente.
 
@@ -167,6 +186,57 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: `asyncUtilTimeout` de 10 s no Testing Library e 60 s por teste no Playwright, para a suite não falhar sob carga — custo: uma falha real demora mais a aparecer.
 - Ruling: a compressão de imagens corre sem web worker (`useWebWorker: false`), para não descarregar código de um CDN externo — custo: a compressão bloqueia um pouco a interface em fotos grandes.
 
+### F3 · Pedidos
+
+- Ruling: as tabelas dos pedidos leem-se só por RPC (o desenho do F3); o §9 do desenho técnico, que fala de leitura direta, fica desatualizado — custo: nenhum.
+- Ruling: `notifications` sem `title`/`body` (o texto é feito no cliente a partir do tipo); `review_request`, `product_hidden` e `store_suspended` entram no F4 por `alter type … add value` — custo: uma migração no F4.
+- Ruling: `notifications.id` é uuid (vai ao cliente); `delivery_proposals` e `order_events` são `bigint identity` — custo: nenhum.
+- Ruling: FK composta `orders (checkout_group_id, buyer_id)` e unique (`checkout_group_id`, `store_id`); `order_items.store_id` com FKs compostas para `orders` e `products` (um pedido nunca tem produtos de outra loja) — custo: o checkout preenche `store_id` em cada item.
+- Ruling: CHECK de `orders` mais fortes do que o §6 (datas por estado e por ordem, colunas de cancelamento e conclusão só no estado certo) e CHECK estrito por modalidade (campos de outra modalidade a nulo) — custo: uma migração nova para afrouxar um CHECK.
+- Ruling: as notificações de pedido têm só `order_id`; as de loja, só `store_id` — custo: nenhum.
+- Ruling: `get_my_cart` não mostra preço, stock nem foto de um produto indisponível (só o nome e a loja) — custo: nenhum.
+- Ruling: no máximo 50 linhas por carrinho (`CART_FULL`) — custo: um carrinho muito grande tem de ser dividido.
+- Ruling: o código do pedido usa o alfabeto `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (o intervalo `[A-HJ-NP-Z2-9]` do plano deixava passar o L) — custo: nenhum.
+- Ruling: `create_checkout` recusa um `p_request_id` nulo com `INVALID_DELIVERY`; `expected_total_kz` tem de ser um inteiro > 0 (senão `INVALID_DELIVERY`) — custo: trocar o código.
+- Ruling: `preferred_at` tem de vir em ISO 8601 com fuso explícito (`Z` ou `±hh:mm`); o cliente envia `toISOString()`; um fuso fora do intervalo dá `INVALID_TIME` — custo: nenhum.
+- Ruling: o `detail` de `PRICE_CHANGED` é o produto da loja com o `updated_at` mais recente (o servidor só recebe o total por loja); o cliente relê o carrinho e marca as linhas que mudaram — custo: se o responsável quiser o produto exato, `p_deliveries` passa a levar os preços por produto.
+- Ruling: a primeira proposta de local fica sem mensagem; as observações ficam em `order_delivery_details.notes` — custo: nenhum.
+- Ruling: `buyer_display_name` é a primeira palavra mais a inicial maiúscula da segunda e um ponto («Ana de Sousa» → «Ana D.») — custo: nenhum.
+- Ruling: os checkouts da mesma conta correm em série (trinco consultivo por comprador); os produtos são bloqueados por ordem de id antes das linhas do carrinho (sem bloqueio mútuo com quem apaga um produto); uma lista de entregas maior do que as lojas do carrinho é recusada logo — custo: nenhum.
+- Ruling: o servidor não dá folga ao «Quando?» (a hora tem de ser ≥ agora); o cliente oferece horas com folga e, em `INVALID_TIME`, volta a mostrar as opções — custo: um erro raro se o envio demorar.
+- Ruling: com a loja não aprovada (suspensa), só `accept_order` é recusado (`STORE_NOT_APPROVED`); rejeitar, propor e confirmar o local, pronto, entregue e cancelar na entrega continuam (o §8 diz «os pedidos em curso continuam») — custo: nenhum.
+- Ruling: quem confirma um local envia o id da proposta que viu (`p_expected_proposal_id` em `accept_order` ao confirmar, `agree_location` e `confirm_location`); se não for a última, `STALE_PROPOSAL` e nada muda — custo: um argumento a mais; protege contra ecrãs desatualizados.
+- Ruling: «a última proposta» é a de maior id (gravadas em série com o pedido bloqueado) — custo: nenhum.
+- Ruling: o vendedor nunca propõe «Combinar com o vendedor» e esse modo nunca fica combinado; a proposta usa o mesmo JSON do checkout (`message` em vez de `notes`); «igual à última» compara local, hora e mensagem — custo: nenhum.
+- Ruling: aceitar grava dois eventos (`accepted` e o do local) e uma notificação (`order_accepted`); a contraproposta ao aceitar grava-se sempre — custo: nenhum.
+- Ruling: repetir uma transição para o estado atual não faz nada (também quando a outra parte já cancelou: o motivo do segundo é descartado e o cliente relê o pedido) — custo: um «feito» que foi da outra parte.
+- Ruling: o código do motivo do vendedor é texto; desconhecido, vazio ou nulo dá `REASON_REQUIRED`; motivos acima de 280 caracteres dão `INVALID_TEXT` — custo: nenhum.
+- Ruling: a reposição do stock fica no máximo de 9999 — custo: unidades acima de 9999 perdem-se.
+- Ruling: `get_order_contacts` não exige a loja aprovada (as partes podem precisar de se contactar) e devolve o primeiro nome e o telefone — custo: nenhum.
+- Ruling: a conclusão automática corre de hora a hora (`17 * * * *`, job `paia-auto-complete`), isola cada pedido (um erro deixa um aviso e fica para a hora seguinte) e usa `for update skip locked` — custo: um pedido bloqueado espera uma hora.
+- Ruling: as leituras dos pedidos recusam um filtro desconhecido com `INVALID_FILTER` e ajustam o limite a 1..50; `mark_notifications_read` aceita até 200 ids (`INVALID_INPUT` acima) e `null` marca todas — custo: duas mensagens a mais no cliente.
+- Ruling: `item_count` é o número de produtos diferentes; `needs_action` (comprador) é «entregue» ou «aceite com contraproposta do vendedor»; `stale_new_count` são pendentes há mais de 2 horas — custo: nenhum.
+- Ruling: o código do pedido nas leituras aceita minúsculas e espaços nas pontas; um código mal formado dá `NOT_FOUND` — custo: nenhum.
+- Ruling: o jsonb do pedido leva só `type`, `actor_role` e `created_at` nos eventos, o `id` de cada proposta e `last_proposal_id`; `checkout_group_id` só para o comprador; nunca telefones nem ids de pessoas — custo: nenhum.
+- Ruling: `admin_decide_store` é recriada na migração do F3 (corpo do F2 mais a notificação `store_approved`/`store_rejected`) — custo: nenhum.
+- Ruling: as chamadas à base lançam `RpcError` (texto PT-AO, `code` e `detail`; rede → `NETWORK`, erro sem código → `UNKNOWN`) e os ecrãs decidem pelo `code`; `send`/`exec` passaram para `src/lib/rpc.ts` — custo: nenhum.
+- Ruling: os textos de erro dependem do contexto: com `'order'`, `INVALID_TRANSITION` e `STALE_PROPOSAL` dão «Este pedido mudou. Atualizámos o estado.» e `STORE_NOT_APPROVED` dá «Esta loja não está a aceitar pedidos agora.»; fora desse contexto ficam os textos do F2 — custo: o V08 com a loja suspensa tem de escolher o texto do F2 pelo `code`.
+- Ruling: `CheckoutError` (com `code` e `productId`) também sai de `addToCart` e `setCartQuantity`; uma hora sem fuso nunca é enviada (`INVALID_TIME` local); uma hora igual a agora conta como passada — custo: nenhum.
+- Ruling: `markNotificationsRead` envia em lotes de 200; a chave dos contactos é `['orders','contacts',id]`; as contagens e o carrinho só pedem dados com sessão (`enabled`) — custo: nenhum.
+- Ruling: o pedido da ligação de recuperação responde sempre «Vê o teu email» (não revela contas); só a rede, os 5xx e o limite (qualquer 429) mostram erro — custo: um erro de configuração do email fica escondido.
+- Ruling: `/recuperar` lê ele próprio o fragmento da ligação (o cliente tem `detectSessionInUrl: false`), limpa-o do endereço antes de mostrar nada, e só mostra o formulário a uma sessão de recuperação (`amr` com `recovery` ou `otp`); `current_password_required` e `reauthentication_needed` mostram «Esta ligação já não serve» — custo: quem volta depois de a sessão expirar pede outra ligação.
+- Ruling: o C08 fixa o carrinho que mostrou ao abrir (totais e `expected_total_kz` saem dele, sem releitura ao voltar ao separador); uma releitura com outro preço mostra «O preço mudou» antes de enviar — custo: uma mudança de quantidade noutro separador só aparece pelo erro do servidor.
+- Ruling: o `request_id` do envio fica no sessionStorage, ligado ao carrinho, é reutilizado só depois de um erro de rede, caduca ao fim de 30 min e é apagado sempre que o carrinho aparece vazio depois de uma tentativa — custo: nenhum.
+- Ruling: no `PRICE_CHANGED`, o produto nomeado é o que mudou de preço entre o C08 e o carrinho relido; depois de `INVALID_TIME`, todas as lojas voltam a «O mais cedo possível» — custo: nenhum.
+- Ruling: o produto escolhido por um visitante (C06) fica no sessionStorage durante 30 min e entra no carrinho depois de entrar ou de criar conta (a criação de conta respeita `?voltar=`) — custo: nenhum.
+- Ruling: um produto da própria loja reconhece-se pelo endereço da loja (os tipos do catálogo não trazem o id da loja); o contador do carrinho conta linhas — custo: nenhum.
+- Ruling: `list_my_orders` devolve também o local (bloco, sala, ponto de encontro), para o C09 o mostrar como no canvas — custo: nenhum.
+- Ruling: o comprador muda o local combinado só em «Aceite» («Mudar o local», que reabre a negociação); em «A aguardar» não há botão (pode cancelar e voltar a pedir) — custo: nenhum.
+- Ruling: o C12 diz «O vendedor…» em vez de «A vendedora…» do canvas, porque o PAIÁ não guarda o género — custo: nenhum.
+- Ruling: os avisos «Este pedido mudou» vivem numa região `role="status"` sempre presente e somem quando o pedido muda ou uma folha abre; o pedido concluído mostra os cinco passos feitos — custo: nenhum.
+- Ruling: `/pedidos` exige sessão; o `PlaceholderPage` do F0 foi apagado; `tests/setup.ts` tem por omissão uma resposta 0 para o contador de pedidos — custo: nenhum.
+- Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
+
 ## Pontos adiados
 
 ### Resolvidos no F2 (as linhas da secção «Para o F2» abaixo são as antigas)
@@ -181,6 +251,19 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A cache de mutações não é limpa quando o utilizador muda (necessário quando houver mutações do utilizador).
 - O carregamento de fotografias (políticas de escrita do Storage, `browser-image-compression`) tem de estar pronto antes do lançamento público.
 - A ligação entre `kind` e `*_option_id` nos dados académicos não é imposta; não há histórico de quem deu o papel de administrador.
+
+### Do F3, para decidir
+
+- **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.
+- **Deteção no piloto:** não há métricas nem alertas. Antes do piloto, guardar uma consulta no Logs Explorer do Supabase para `PRICE_CHANGED`, `OUT_OF_STOCK`, `INVALID_TIME` e `CART_EMPTY`, e ver a quota do Realtime (200 ligações).
+
+- **Administração e pedidos presos (para o F4):** não há forma de a administração cancelar um pedido abandonado ou de uma loja suspensa; até ao F4, faz-se à mão em SQL, respeitando as CHECK e repondo o stock. O F4 deve trazer `admin_cancel_order`.
+- **Para o F4 ou o piloto:** sem limite de propostas de local por pedido; sem registo de quem pediu os contactos (um vendedor pode aceitar e cancelar para ver o telefone; vigiar os cancelamentos por loja em `order_events`); um lembrete aos vendedores com pedidos pendentes é decisão do responsável.
+- **Depois do `db push` autorizado:** confirmar `select jobname, username, schedule from cron.job` e `cron.job_run_details` do `paia-auto-complete`; e que `select count(*) from orders where status = 'delivered' and delivered_at < now() - interval '50 hours'` dá 0.
+
+- **Proteção de palavras-passe expostas (painel do Supabase, Auth):** o aviso do Supabase diz que está desligada; ligá-la (se o plano gratuito a tiver) antes do piloto aberto.
+- **Verificar no painel remoto do Supabase (só leitura, pelo responsável):** Authentication → «Secure password change» ligado, como no local; sem ele, uma sessão roubada muda a palavra-passe sem a atual.
+- **Pré-visualizações da Vercel:** um endereço que não esteja nas Redirect URLs do Supabase manda a ligação de recuperação para `/` com as chaves no endereço. Antes de usar pré-visualizações com contas reais, acrescentá-las às Redirect URLs ou limpar o fragmento em `/`.
 
 ### Do F2, para mais tarde
 
@@ -208,6 +291,12 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A verificação de diferenças nos tokens e nos tipos compara a árvore de trabalho com o índice; a pré-verificação aceita `VAR=""`.
 
 ## Decisões pendentes do responsável
+
+### Pendente do responsável (F3)
+
+- **Textos novos da Task 9, que o canvas não tinha:** as frases de estado do pedido («O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.», «O vendedor aceitou o teu pedido. O local está combinado.», «O vendedor aceitou o teu pedido. Falta ele confirmar o local que propuseste.», «O pedido está pronto. O vendedor vai entregá-lo no local combinado.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente 2 dias depois da entrega.», «O pedido foi cancelado.»); «Local pedido» e «A tua proposta … À espera da confirmação do vendedor.»; os motivos do vendedor no C13 («Não apareceste na entrega.», «Desististe do pedido.»); as linhas do histórico além das do canvas («Propuseste outro local.», «Aceitaste o local.», «O vendedor confirmou o local.», «O vendedor marcou o pedido como pronto.», «O vendedor marcou o pedido como entregue.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente.», …); «Enviado a dd/mm/aa, hh:mm» no C10; «Este pedido não existe ou não é teu.»; a descrição de «Mudar o local» («Combinado: [local] · [hora]. Se propuseres outro, o vendedor tem de aceitar antes de preparar a entrega.»).
+
+- **Textos novos da Task 8, que o canvas não tinha:** os singulares («1 produto mudou desde que o juntaste. Corrige-o para continuar.», «Pedido enviado», «Enviámos 1 pedido. O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.»); «[produto] já não está à venda.»; «Esgotado» e «Esgotou entretanto.» (à venda com stock 0); o carrinho vazio («Junta produtos das lojas da universidade e envia o pedido daqui.» com «Explorar produtos»); «Estes pedidos não existem ou não são teus.» (C09); a opção «A hora escolhida». O C06 diz «Depois de entrares, [produto] vai para o carrinho.», sem o artigo «a», porque o artigo depende do produto.
 
 ### Pendente do responsável (F2)
 

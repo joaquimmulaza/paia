@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatKz } from '@/lib/format';
+import { formatDateTime, formatDayTime, formatKz } from '@/lib/format';
 
 describe('formatKz', () => {
   it.each([
@@ -34,5 +34,29 @@ describe('formatDateTime', () => {
 
   it('recusa datas inválidas com RangeError', () => {
     expect(() => formatDateTime('não é data')).toThrow(RangeError);
+  });
+});
+
+describe('formatDayTime', () => {
+  const now = new Date('2026-11-28T15:00:00+01:00');
+
+  it('hoje em Luanda', () => {
+    expect(formatDayTime('2026-11-28T11:00:00Z', now)).toBe('Hoje, 12:00');
+  });
+
+  it('ontem em Luanda', () => {
+    expect(formatDayTime('2026-11-27T11:00:00Z', now)).toBe('Ontem, 12:00');
+  });
+
+  it('antes de ontem, a data curta', () => {
+    expect(formatDayTime('2026-11-26T11:00:00Z', now)).toBe('26/11/26, 12:00');
+  });
+
+  it('o dia é o de Luanda: 23:30 UTC já é amanhã', () => {
+    expect(formatDayTime('2026-11-27T23:30:00Z', now)).toBe('Hoje, 00:30');
+  });
+
+  it('recusa datas inválidas com RangeError', () => {
+    expect(() => formatDayTime('não é data', now)).toThrow(RangeError);
   });
 });
