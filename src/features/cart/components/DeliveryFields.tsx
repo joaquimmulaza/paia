@@ -15,7 +15,13 @@ import { timeOptions } from '@/lib/delivery-time';
 import { cn } from '@/lib/utils';
 import { LIMITS, type DeliveryDraft, type DeliveryErrors } from '../delivery';
 
-const MODES: ReadonlyArray<{ value: DeliveryMode; title: string; description: string }> = [
+export interface ModeOption {
+  value: DeliveryMode;
+  title: string;
+  description: string;
+}
+
+const MODES: ReadonlyArray<ModeOption> = [
   {
     value: 'classroom',
     title: 'Entrega na sala',
@@ -52,9 +58,25 @@ type DeliveryFieldsProps = {
   errors: DeliveryErrors;
   /** As meias-horas de «Quando?» contam a partir daqui (Luanda). */
   now: Date;
+  /** O título das modalidades. Por omissão, «Como queres receber?». */
+  legend?: string;
+  /**
+   * As modalidades oferecidas. Por omissão, as três no checkout e só sala e ponto de encontro
+   * numa proposta (C11b): uma proposta de local tem sempre um local.
+   */
+  modes?: ReadonlyArray<ModeOption>;
 } & ({ withNotes: true; withMessage?: never } | { withMessage: true; withNotes?: never });
 
-export function DeliveryFields({ value, onChange, errors, now, withNotes }: DeliveryFieldsProps) {
+export function DeliveryFields({
+  value,
+  onChange,
+  errors,
+  now,
+  withNotes,
+  legend = 'Como queres receber?',
+  modes,
+}: DeliveryFieldsProps) {
+  const modeOptions = modes ?? (withNotes ? MODES : MODES.filter((m) => m.value !== 'arrange'));
   const id = useId();
   const ids = {
     mode: `${id}-mode`,
@@ -89,14 +111,14 @@ export function DeliveryFields({ value, onChange, errors, now, withNotes }: Deli
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-col gap-2">
         <p id={ids.mode} className={cn(labelClass, 'm-0')}>
-          Como queres receber?
+          {legend}
         </p>
         <RadioGroup
           aria-labelledby={ids.mode}
           value={value.mode}
           onValueChange={(mode) => set({ mode: mode as DeliveryMode })}
         >
-          {MODES.map((m) => (
+          {modeOptions.map((m) => (
             <RadioGroupItem
               key={m.value}
               variant="card"

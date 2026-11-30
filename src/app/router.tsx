@@ -12,6 +12,8 @@ import { CheckoutDonePage } from '@/features/cart/CheckoutDonePage';
 import { CheckoutPage } from '@/features/cart/CheckoutPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 import { HomePage } from '@/features/catalog/HomePage';
+import { OrderPage } from '@/features/orders/OrderPage';
+import { OrdersPage } from '@/features/orders/OrdersPage';
 import { ProductPage } from '@/features/catalog/ProductPage';
 import { StorePage } from '@/features/catalog/StorePage';
 import { StoresPage } from '@/features/catalog/StoresPage';
@@ -25,7 +27,6 @@ import { StoreRequestViewPage } from '@/features/seller/StoreRequestViewPage';
 import { StoreStatusPage } from '@/features/seller/StoreStatusPage';
 import { RequireAuth, RequireGuest } from './guards';
 import { NotFoundPage } from './NotFoundPage';
-import { PlaceholderPage } from './PlaceholderPage';
 import { routerFuture } from './router-future';
 
 export const routes: RouteObject[] = [
@@ -34,7 +35,23 @@ export const routes: RouteObject[] = [
   { path: '/lojas', element: <StoresPage /> },
   { path: '/produto/:id', element: <ProductPage /> },
   { path: '/loja/:slug', element: <StorePage /> },
-  { path: '/pedidos', element: <PlaceholderPage active="pedidos" /> },
+  // Pedidos do comprador (C10–C13, K06): só com sessão.
+  {
+    path: '/pedidos',
+    element: (
+      <RequireAuth>
+        <OrdersPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/pedidos/:codigo',
+    element: (
+      <RequireAuth>
+        <OrderPage />
+      </RequireAuth>
+    ),
+  },
   // Carrinho e checkout (C07–C09, S02): só com sessão; o visitante passa pelo C06.
   {
     path: '/carrinho',

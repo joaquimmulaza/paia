@@ -1,6 +1,10 @@
 // Design system: NavegacaoInferior (p-nav, p-tab). Ícones equivalentes aos de C01.
+// Com sessão, «Pedidos» mostra o contador (p-count) dos pedidos que precisam do comprador (X04).
 import { House, ReceiptText, Search, Store, User, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { needsActionLabel } from '@/features/orders/order-text';
+import { useMyOrdersNeedingAction } from '@/features/orders/queries';
 import { cn, focusRing } from '@/lib/utils';
 
 export type BottomNavTab = 'inicio' | 'explorar' | 'lojas' | 'pedidos' | 'perfil';
@@ -14,6 +18,9 @@ const TABS: ReadonlyArray<{ id: BottomNavTab; label: string; to: string; icon: L
 ];
 
 export function BottomNav({ active }: { active: BottomNavTab }) {
+  const { session } = useAuth();
+  const needsAction = useMyOrdersNeedingAction({ enabled: !!session });
+  const count = session ? (needsAction.data ?? 0) : 0;
   return (
     <nav
       aria-label="Navegação principal"
@@ -46,6 +53,16 @@ export function BottomNav({ active }: { active: BottomNavTab }) {
               <Icon className="size-6" strokeWidth={2} />
             </span>
             {label}
+            {id === 'pedidos' && count > 0 && (
+              // role="img": o nome («2 pedidos precisam de ti») junta-se ao do separador.
+              <span
+                role="img"
+                aria-label={needsActionLabel(count)}
+                className="absolute top-0 right-[calc(50%-30px)] flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-ink bg-brand px-[5px] font-display text-[12px] leading-none font-bold tracking-normal text-ink"
+              >
+                {count > 99 ? '99+' : count}
+              </span>
+            )}
           </Link>
         );
       })}

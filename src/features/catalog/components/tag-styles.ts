@@ -16,6 +16,10 @@ export const tagClass = {
   done: cn(base, 'bg-success-tint text-success'),
   /** p-tag--accepted: em info. */
   accepted: cn(base, 'bg-info-tint text-info'),
+  /** p-tag--ready: fundo brand, texto ink (nunca branco sobre brand). */
+  ready: cn(base, 'border-ink bg-brand text-ink'),
+  /** p-tag--delivered: fundo ink, texto on-ink. */
+  delivered: cn(base, 'border-ink bg-ink text-on-ink'),
   /** «Promovida» (X01): fundo surface, texto e contorno ink. Nunca verde. */
   promoted: cn(base, 'border-ink bg-surface text-ink'),
 };

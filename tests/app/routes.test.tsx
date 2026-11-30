@@ -55,6 +55,15 @@ const seller = vi.hoisted(() => ({
 }));
 vi.mock('@/features/seller/api', () => seller);
 
+const orders = vi.hoisted(() => ({
+  listMyOrders: vi.fn(async () => ({ items: [], next: null })),
+  countMyOrdersNeedingAction: vi.fn(async () => 0),
+}));
+vi.mock('@/features/orders/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/orders/api')>()),
+  ...orders,
+}));
+
 import { routes } from '@/app/router';
 import { renderRoutes } from '../utils/renderRoutes';
 
@@ -96,7 +105,7 @@ describe('rotas da aplicação', () => {
     expect(screen.queryByRole('navigation', { name: 'Navegação principal' })).toBeNull();
   });
 
-  it.each(['/', '/explorar', '/lojas', '/pedidos'])('%s tem a navegação inferior', async (path) => {
+  it.each(['/', '/explorar', '/lojas'])('%s tem a navegação inferior', async (path) => {
     renderRoutes(routes, path);
     expect(
       await screen.findByRole('navigation', { name: 'Navegação principal' }),
@@ -107,7 +116,6 @@ describe('rotas da aplicação', () => {
     ['/', 'O que procuras hoje?'],
     ['/explorar', 'Explorar'],
     ['/lojas', 'Lojas'],
-    ['/pedidos', 'Em construção'],
   ])('%s mostra o título «%s»', async (path, title) => {
     renderRoutes(routes, path);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
@@ -117,11 +125,32 @@ describe('rotas da aplicação', () => {
     ['/', 'PAIÁ', 'Início'],
     ['/explorar', 'Explorar · PAIÁ', 'Explorar'],
     ['/lojas', 'Lojas · PAIÁ', 'Lojas'],
-    ['/pedidos', 'Pedidos · PAIÁ', 'Pedidos'],
   ])('%s tem o título «%s» e o separador %s ativo', async (path, title, tab) => {
     renderRoutes(routes, path);
     expect(await screen.findByRole('link', { name: tab })).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe(title);
+  });
+
+  it('/pedidos sem sessão vai para /entrar com voltar', async () => {
+    const { router } = renderRoutes(routes, '/pedidos');
+    expect(await screen.findByRole('heading', { name: 'Entra no PAIÁ' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?voltar=%2Fpedidos');
+  });
+
+  it('/pedidos com sessão abre «Os meus pedidos», com o separador Pedidos ativo', async () => {
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    renderRoutes(routes, '/pedidos');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Os meus pedidos' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pedidos' })).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Pedidos · PAIÁ');
+  });
+
+  it('/pedidos/:codigo sem sessão vai para /entrar com voltar', async () => {
+    const { router } = renderRoutes(routes, '/pedidos/A3F2K9');
+    expect(await screen.findByRole('heading', { name: 'Entra no PAIÁ' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?voltar=%2Fpedidos%2FA3F2K9');
   });
 
   it('/admin redireciona para /admin/candidaturas (com sessão de administrador)', async () => {
