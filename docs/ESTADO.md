@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 7 (recuperação da palavra-passe, K01b e K01c). A base de dados do F3 está completa (997 testes pgTAP).
+- **Tarefa seguinte:** Task 8 (carrinho e checkout: C06–C09, C07b, S02). A base de dados do F3 está completa (997 testes pgTAP).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 a 6 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 a 7 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -88,6 +88,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 4. Ciclo do pedido, acordo de local, contactos e conclusão automática | `79969f4`, `59344a2`, `6ef4f31` |
 | 5. Leituras dos pedidos e notificações | `32e7f8c`, `de0a21f` |
 | 6. Camada de dados no cliente | `e21cbb8` |
+| 7. Recuperação da palavra-passe (K01b, K01c) | `5cd04c4`, `5b61bc2` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -219,6 +220,8 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: os textos de erro dependem do contexto: com `'order'`, `INVALID_TRANSITION` e `STALE_PROPOSAL` dão «Este pedido mudou. Atualizámos o estado.» e `STORE_NOT_APPROVED` dá «Esta loja não está a aceitar pedidos agora.»; fora desse contexto ficam os textos do F2 — custo: o V08 com a loja suspensa tem de escolher o texto do F2 pelo `code`.
 - Ruling: `CheckoutError` (com `code` e `productId`) também sai de `addToCart` e `setCartQuantity`; uma hora sem fuso nunca é enviada (`INVALID_TIME` local); uma hora igual a agora conta como passada — custo: nenhum.
 - Ruling: `markNotificationsRead` envia em lotes de 200; a chave dos contactos é `['orders','contacts',id]`; as contagens e o carrinho só pedem dados com sessão (`enabled`) — custo: nenhum.
+- Ruling: o pedido da ligação de recuperação responde sempre «Vê o teu email» (não revela contas); só a rede, os 5xx e o limite (qualquer 429) mostram erro — custo: um erro de configuração do email fica escondido.
+- Ruling: `/recuperar` lê ele próprio o fragmento da ligação (o cliente tem `detectSessionInUrl: false`), limpa-o do endereço antes de mostrar nada, e só mostra o formulário a uma sessão de recuperação (`amr` com `recovery` ou `otp`); `current_password_required` e `reauthentication_needed` mostram «Esta ligação já não serve» — custo: quem volta depois de a sessão expirar pede outra ligação.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
@@ -244,6 +247,9 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - **Administração e pedidos presos (para o F4):** não há forma de a administração cancelar um pedido abandonado ou de uma loja suspensa; até ao F4, faz-se à mão em SQL, respeitando as CHECK e repondo o stock. O F4 deve trazer `admin_cancel_order`.
 - **Para o F4 ou o piloto:** sem limite de propostas de local por pedido; sem registo de quem pediu os contactos (um vendedor pode aceitar e cancelar para ver o telefone; vigiar os cancelamentos por loja em `order_events`); um lembrete aos vendedores com pedidos pendentes é decisão do responsável.
 - **Depois do `db push` autorizado:** confirmar `select jobname, username, schedule from cron.job` e `cron.job_run_details` do `paia-auto-complete`; e que `select count(*) from orders where status = 'delivered' and delivered_at < now() - interval '50 hours'` dá 0.
+
+- **Verificar no painel remoto do Supabase (só leitura, pelo responsável):** Authentication → «Secure password change» ligado, como no local; sem ele, uma sessão roubada muda a palavra-passe sem a atual.
+- **Pré-visualizações da Vercel:** um endereço que não esteja nas Redirect URLs do Supabase manda a ligação de recuperação para `/` com as chaves no endereço. Antes de usar pré-visualizações com contas reais, acrescentá-las às Redirect URLs ou limpar o fragmento em `/`.
 
 ### Do F2, para mais tarde
 
