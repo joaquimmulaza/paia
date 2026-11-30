@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 6 (camada de dados no cliente). A base de dados do F3 está completa (997 testes pgTAP).
+- **Tarefa seguinte:** Task 7 (recuperação da palavra-passe, K01b e K01c). A base de dados do F3 está completa (997 testes pgTAP).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 a 5 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 a 6 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -87,6 +87,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 3. Checkout | `1cb5648`, `1091ee2` |
 | 4. Ciclo do pedido, acordo de local, contactos e conclusão automática | `79969f4`, `59344a2`, `6ef4f31` |
 | 5. Leituras dos pedidos e notificações | `32e7f8c`, `de0a21f` |
+| 6. Camada de dados no cliente | `e21cbb8` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -214,6 +215,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o código do pedido nas leituras aceita minúsculas e espaços nas pontas; um código mal formado dá `NOT_FOUND` — custo: nenhum.
 - Ruling: o jsonb do pedido leva só `type`, `actor_role` e `created_at` nos eventos, o `id` de cada proposta e `last_proposal_id`; `checkout_group_id` só para o comprador; nunca telefones nem ids de pessoas — custo: nenhum.
 - Ruling: `admin_decide_store` é recriada na migração do F3 (corpo do F2 mais a notificação `store_approved`/`store_rejected`) — custo: nenhum.
+- Ruling: as chamadas à base lançam `RpcError` (texto PT-AO, `code` e `detail`; rede → `NETWORK`, erro sem código → `UNKNOWN`) e os ecrãs decidem pelo `code`; `send`/`exec` passaram para `src/lib/rpc.ts` — custo: nenhum.
+- Ruling: os textos de erro dependem do contexto: com `'order'`, `INVALID_TRANSITION` e `STALE_PROPOSAL` dão «Este pedido mudou. Atualizámos o estado.» e `STORE_NOT_APPROVED` dá «Esta loja não está a aceitar pedidos agora.»; fora desse contexto ficam os textos do F2 — custo: o V08 com a loja suspensa tem de escolher o texto do F2 pelo `code`.
+- Ruling: `CheckoutError` (com `code` e `productId`) também sai de `addToCart` e `setCartQuantity`; uma hora sem fuso nunca é enviada (`INVALID_TIME` local); uma hora igual a agora conta como passada — custo: nenhum.
+- Ruling: `markNotificationsRead` envia em lotes de 200; a chave dos contactos é `['orders','contacts',id]`; as contagens e o carrinho só pedem dados com sessão (`enabled`) — custo: nenhum.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
