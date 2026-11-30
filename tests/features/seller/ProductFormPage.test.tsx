@@ -33,6 +33,7 @@ vi.mock('sonner', async (importOriginal) => ({
 import { ProductFormPage } from '@/features/seller/ProductFormPage';
 import type { MyProductDetail } from '@/features/seller/types';
 import { MESSAGES } from '@/lib/errors';
+import { RpcError } from '@/lib/rpc';
 import { renderRoutes } from '../../utils/renderRoutes';
 import { CATEGORIES, makeStore } from './fixtures';
 
@@ -410,6 +411,21 @@ describe('ProductFormPage, editar produto (V06b)', () => {
       'products/s1/p1/b.webp',
     ]);
     expect(toast.success).toHaveBeenCalledWith('Produto apagado.', expect.anything());
+  });
+
+  it('um produto que já teve pedidos não se apaga: mostra o texto da X03 junto a «Apagar»', async () => {
+    const user = userEvent.setup({ delay: null });
+    sellerApi.deleteProduct.mockRejectedValue(
+      new RpcError(MESSAGES.productHasOrders, 'PRODUCT_HAS_ORDERS', 'p1'),
+    );
+    const { router } = mount('/vender/produtos/p1');
+    await user.click(await screen.findByRole('button', { name: 'Apagar produto' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Apagar «Pudim (fatia)»?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Apagar produto' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Este produto já teve pedidos. Oculta-o em vez de o apagar.',
+    );
+    expect(router.state.location.pathname).toBe('/vender/produtos/p1');
   });
 
   it('um produto que não é teu mostra «Não encontrámos o que procuras.»', async () => {
