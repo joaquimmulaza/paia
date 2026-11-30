@@ -8,7 +8,7 @@ import { CatalogSkeleton } from '@/features/catalog/components/CatalogSkeleton';
 import { LoadError } from '@/features/catalog/components/LoadError';
 import { NotFoundState } from '@/features/catalog/components/NotFoundState';
 import { tagClass } from '@/features/catalog/components/tag-styles';
-import { MODE_LABEL, STATUS_TAG } from '@/features/orders/labels';
+import { locationSummary, STATUS_TAG } from '@/features/orders/labels';
 import { useMyOrders } from '@/features/orders/queries';
 import type { OrderSummary } from '@/features/orders/types';
 import { formatKz } from '@/lib/format';
@@ -48,7 +48,7 @@ function Ticket({ order }: { order: OrderSummary }) {
       <span aria-hidden="true" className="my-1 border-t-2 border-dashed border-ink" />
       <span className="flex items-baseline justify-between gap-3">
         <span className="font-body text-caption font-medium text-ink-muted">
-          {MODE_LABEL[order.mode]}
+          {locationSummary(order)}
         </span>
         <span className="font-display text-base font-bold whitespace-nowrap">
           {formatKz(order.totalKz)}

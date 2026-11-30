@@ -146,6 +146,17 @@ describe('CartPage (C07)', () => {
     expect(await screen.findByText('Página Entrega')).toBeInTheDocument();
   });
 
+  it('carrinho vazio apaga um request_id guardado (nunca repete um envio antigo)', async () => {
+    sessionStorage.setItem(
+      'paia:checkout-request',
+      JSON.stringify({ key: 'x', id: '00000000-0000-4000-8000-000000000009', at: Date.now() }),
+    );
+    api.getMyCart.mockResolvedValue([]);
+    renderCart();
+    await screen.findByRole('heading', { name: 'O carrinho está vazio.' });
+    expect(sessionStorage.getItem('paia:checkout-request')).toBeNull();
+  });
+
   it('carrinho vazio: «O carrinho está vazio.» com uma ligação para explorar', async () => {
     api.getMyCart.mockResolvedValue([]);
     renderCart();
@@ -219,6 +230,21 @@ describe('CartPage (C07b), produtos que mudaram', () => {
     expect(within(bloco).getByText('Só há 1 disponível. Tinhas 3.')).toBeInTheDocument();
     await user.click(within(bloco).getByRole('button', { name: 'Ficar com 1' }));
     expect(api.setCartQuantity).toHaveBeenCalledWith('p-past', 1);
+  });
+
+  it('à venda mas com stock 0: «Esgotado», «Esgotou entretanto.» e só «Remover»', async () => {
+    const user = userEvent.setup();
+    api.getMyCart.mockResolvedValue([line({ stock: 0 })]);
+    renderCart();
+    const ana = await screen.findByRole('region', { name: 'Doces da Ana' });
+    expect(within(ana).getByText('Esgotado')).toBeInTheDocument();
+    expect(within(ana).getByText('Esgotou entretanto.')).toBeInTheDocument();
+    expect(within(ana).queryByRole('group', { name: /Quantidade/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continuar para a entrega' })).toBeDisabled();
+    await user.click(
+      within(ana).getByRole('button', { name: 'Remover Fatia de bolo de chocolate' }),
+    );
+    expect(api.removeFromCart).toHaveBeenCalledWith('p-bolo');
   });
 
   it('um só produto mudado usa o singular', async () => {

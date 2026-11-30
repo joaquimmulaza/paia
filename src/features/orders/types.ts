@@ -36,6 +36,10 @@ export interface OrderSummary {
   /** Produtos diferentes, não a soma das quantidades (Ruling 42). */
   itemCount: number;
   mode: DeliveryMode;
+  /** O local atual (para `locationSummary`); nulos fora da modalidade. */
+  building: string | null;
+  room: string | null;
+  meetingPoint: string | null;
   /** `delivered`, ou `accepted` com `seller_counter` (Ruling 43). */
   needsAction: boolean;
   createdAt: string;

@@ -58,18 +58,17 @@ function productName(
   shown: CartLine[],
   fresh: CartLine[] | undefined,
 ): string | undefined {
-  if (error.code === 'PRICE_CHANGED') {
-    const before = new Map(shown.map((l) => [l.productId, l.unitPriceKz]));
-    const changed = (fresh ?? []).find(
-      (l) =>
-        l.unitPriceKz !== null &&
-        before.get(l.productId) !== undefined &&
-        before.get(l.productId) !== null &&
-        before.get(l.productId) !== l.unitPriceKz,
-    );
-    return changed?.productName;
-  }
+  if (error.code === 'PRICE_CHANGED') return priceChange(shown, fresh)?.productName;
   return [...(fresh ?? []), ...shown].find((l) => l.productId === error.productId)?.productName;
+}
+
+/** A primeira linha cujo preço mudou entre o carrinho mostrado e o relido (`undefined` se nenhuma). */
+function priceChange(shown: CartLine[], fresh: CartLine[] | undefined): CartLine | undefined {
+  const before = new Map(shown.map((l) => [l.productId, l.unitPriceKz]));
+  return (fresh ?? []).find((l) => {
+    const old = before.get(l.productId);
+    return l.unitPriceKz !== null && old !== undefined && old !== null && old !== l.unitPriceKz;
+  });
 }
 
 function StoreDelivery({
@@ -127,7 +126,8 @@ export function CheckoutPage() {
   useDocumentTitle('Entrega');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const cart = useCart();
+  // O que o C08 mostra é o que envia: sem releituras ao voltar ao separador.
+  const cart = useCart({ refetchOnWindowFocus: false });
   const checkout = useCreateCheckout();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -138,29 +138,47 @@ export function CheckoutPage() {
   const [focusErrors, setFocusErrors] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'form' });
-  // Durante o envio, o ecrã mostra o carrinho que foi enviado, não o relido a meio.
-  const [sentLines, setSentLines] = useState<CartLine[] | null>(null);
+  // O carrinho tal como estava quando o C08 abriu: os totais e o `expected_total_kz` vêm daqui,
+  // e uma releitura com outro preço mostra o S02 em vez de enviar um total que a pessoa não viu.
+  const [snapshot, setSnapshot] = useState<CartLine[] | null>(null);
   const requestId = useRef<string | null>(null);
   const sending = useRef(false);
   const attempted = useRef(false);
+  const done = useRef(false);
 
-  const lines = sentLines ?? cart.data ?? [];
+  const lines = snapshot ?? cart.data ?? [];
   const groups = groupByStore(lines);
   const signature = cartSignature(lines);
 
-  // O `request_id` nasce quando o carrinho chega; se o mesmo carrinho já tinha um, reutiliza-o.
+  // Quando o carrinho chega (sem nada a corrigir), fixa-o e dá-lhe o `request_id`: o guardado
+  // para o mesmo carrinho há menos de 30 min, ou um novo.
   useEffect(() => {
-    if (requestId.current !== null || !cart.isSuccess || cart.data.length === 0) return;
+    if (snapshot !== null || !cart.isSuccess || cart.data.length === 0) return;
+    if (cart.data.some((l) => lineProblem(l) !== null)) return;
     const sig = cartSignature(cart.data);
-    const id = loadRequestId(sig) ?? crypto.randomUUID();
-    saveRequestId(sig, id);
+    const stored = loadRequestId(sig);
+    const id = stored ?? crypto.randomUUID();
+    if (!stored) saveRequestId(sig, id);
     requestId.current = id;
-  }, [cart.isSuccess, cart.data]);
+    setSnapshot(cart.data);
+  }, [snapshot, cart.isSuccess, cart.data]);
+
+  // Uma releitura fora do envio (por exemplo ao voltar a ter rede) com outro preço: S02.
+  useEffect(() => {
+    if (!snapshot || sending.current || view.kind !== 'form') return;
+    const changed = priceChange(snapshot, cart.data);
+    if (changed) showPriceChanged(changed.productName);
+  });
 
   useEffect(() => {
     if (focusErrors === 0) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusErrors]);
+
+  function showPriceChanged(name: string | undefined) {
+    freshRequestId();
+    setView({ kind: 'product', code: 'PRICE_CHANGED', productName: name });
+  }
 
   function freshRequestId() {
     const id = crypto.randomUUID();
@@ -203,26 +221,36 @@ export function CheckoutPage() {
     sending.current = true;
     attempted.current = true;
     setFormError(null);
-    setSentLines(lines);
     try {
       const group = await checkout.mutateAsync({
         requestId: requestId.current as string,
         deliveries,
       });
+      done.current = true;
       clearRequestId();
       navigate(`/pedidos/enviados/${group}`, { replace: true });
-      return;
     } catch (e) {
       handleError(e, lines);
     } finally {
       sending.current = false;
     }
-    setSentLines(null);
   }
 
   function handleError(e: unknown, shown: CartLine[]) {
     const code = e instanceof RpcError ? e.code : UNKNOWN;
     if (MAYBE_SENT.includes(code)) {
+      // O useCreateCheckout já releu o carrinho. Vazio: o envio pode ter passado (o ecrã leva a
+      // «Os meus pedidos»). Com outro preço: S02, antes de deixar enviar outra vez.
+      const fresh = queryClient.getQueryData<CartLine[]>(cartKeys.all);
+      if (fresh && fresh.length === 0) {
+        setView({ kind: 'emptyAfterSend' });
+        return;
+      }
+      const changed = priceChange(shown, fresh);
+      if (changed) {
+        showPriceChanged(changed.productName);
+        return;
+      }
       // Pode ter passado: o mesmo `request_id` na próxima tentativa devolve o mesmo grupo.
       setFormError(e instanceof Error && e.message ? e.message : MESSAGES.generic);
       return;
@@ -255,21 +283,22 @@ export function CheckoutPage() {
     setFormError(e instanceof Error && e.message ? e.message : MESSAGES.generic);
   }
 
+  const back = (
+    <Link
+      to="/carrinho"
+      aria-label="Voltar ao carrinho"
+      className={cn(
+        'inline-flex size-11 shrink-0 items-center justify-center rounded-md border-2 border-ink bg-surface text-ink',
+        'touch-manipulation [-webkit-tap-highlight-color:transparent] active:bg-brand-tint',
+        focusRing,
+      )}
+    >
+      <ChevronLeft aria-hidden="true" className="size-6" />
+    </Link>
+  );
   const header = (
     <AppHeader
-      start={
-        <Link
-          to="/carrinho"
-          aria-label="Voltar ao carrinho"
-          className={cn(
-            'inline-flex size-11 shrink-0 items-center justify-center rounded-md border-2 border-ink bg-surface text-ink',
-            'touch-manipulation [-webkit-tap-highlight-color:transparent] active:bg-brand-tint',
-            focusRing,
-          )}
-        >
-          <ChevronLeft aria-hidden="true" className="size-6" />
-        </Link>
-      }
+      start={back}
       title="Entrega"
       actions={
         <span className="font-body text-small font-medium text-ink-muted">Passo 2 de 2</span>
@@ -277,28 +306,39 @@ export function CheckoutPage() {
     />
   );
 
+  // O carrinho relido ficou vazio depois de uma tentativa: o envio pode ter passado. (Depois do
+  // sucesso, `done` evita mostrá-lo no instante antes de ir para o C09.)
+  const emptyNow = cart.isSuccess && cart.data.length === 0;
+  const sentMaybe =
+    view.kind === 'emptyAfterSend' ||
+    (emptyNow && attempted.current && !done.current && !checkout.isPending);
+  // Nunca fica um `request_id` guardado para um carrinho que já não existe.
+  useEffect(() => {
+    if (sentMaybe) clearRequestId();
+  }, [sentMaybe]);
+
   if (view.kind === 'product') {
+    // S02: só o «Voltar», como no canvas.
     return (
-      <PageShell header={header} className="justify-center gap-5">
+      <PageShell header={<AppHeader start={back} />} className="justify-center gap-5">
         <CheckoutError code={view.code} productName={view.productName} />
       </PageShell>
     );
   }
 
-  const emptyNow = cart.isSuccess && lines.length === 0;
-  if (view.kind === 'emptyAfterSend' || (emptyNow && attempted.current)) {
+  if (sentMaybe) {
     return (
       <PageShell header={header} className="justify-center gap-5">
         <SentMaybe />
       </PageShell>
     );
   }
-  if (emptyNow) return <Navigate to="/carrinho" replace />;
-  if (cart.isSuccess && sentLines === null && cart.data.some((l) => lineProblem(l) !== null)) {
+  if (emptyNow && !checkout.isPending && !done.current) return <Navigate to="/carrinho" replace />;
+  if (snapshot === null && cart.isSuccess && cart.data.some((l) => lineProblem(l) !== null)) {
     return <Navigate to="/carrinho" replace />;
   }
 
-  const pending = checkout.isPending || sentLines !== null;
+  const pending = checkout.isPending;
   const footer =
     groups.length > 0 ? (
       <div className="flex flex-col gap-2.5 border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[max(--spacing(4.5),env(safe-area-inset-bottom))]">

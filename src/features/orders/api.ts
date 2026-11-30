@@ -63,6 +63,9 @@ interface MyOrderRow {
   total_kz: number;
   item_count: number;
   mode: DeliveryMode;
+  building: string | null;
+  room: string | null;
+  meeting_point: string | null;
   needs_action: boolean;
   created_at: string;
   checkout_group_id: string;
@@ -85,6 +88,9 @@ export async function listMyOrders(
     totalKz: r.total_kz,
     itemCount: r.item_count,
     mode: r.mode,
+    building: r.building ?? null,
+    room: r.room ?? null,
+    meetingPoint: r.meeting_point ?? null,
     needsAction: r.needs_action,
     createdAt: r.created_at,
     checkoutGroupId: r.checkout_group_id,

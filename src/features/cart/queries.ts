@@ -10,9 +10,17 @@ export const cartKeys = {
   all: ['cart'] as const,
 };
 
-/** Só com sessão (`enabled`): o visitante não tem carrinho. */
-export function useCart(options: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: cartKeys.all, queryFn: getMyCart, enabled: options.enabled });
+/**
+ * Só com sessão (`enabled`): o visitante não tem carrinho. O C08 desliga `refetchOnWindowFocus`:
+ * o que mostra é o que envia.
+ */
+export function useCart(options: { enabled?: boolean; refetchOnWindowFocus?: boolean } = {}) {
+  return useQuery({
+    queryKey: cartKeys.all,
+    queryFn: getMyCart,
+    enabled: options.enabled,
+    refetchOnWindowFocus: options.refetchOnWindowFocus,
+  });
 }
 
 function useCartMutation<TVars, TData>(fn: (vars: TVars) => Promise<TData>) {

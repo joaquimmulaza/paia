@@ -22,7 +22,7 @@ import {
 } from './cart-lines';
 import { CartLine } from './components/CartLine';
 import { useAddToCart, useCart, useRemoveFromCart, useSetCartQuantity } from './queries';
-import { takePendingAdd } from './storage';
+import { clearRequestId, takePendingAdd } from './storage';
 import { ADDED_TO_CART } from './texts';
 import { addErrorText } from './use-add-to-cart';
 import type { CartLine as Line } from './types';
@@ -116,6 +116,13 @@ export function CartPage() {
 
   const lines = cart.data ?? [];
   const groups = groupByStore(lines);
+  const empty = cart.isSuccess && cart.data.length === 0;
+
+  // Um carrinho vazio nunca deixa um `request_id` para trás: um carrinho igual montado depois
+  // é outra compra e não pode receber o grupo antigo.
+  useEffect(() => {
+    if (empty) clearRequestId();
+  }, [empty]);
   const changed = lines.filter((l) => lineProblem(l) !== null);
   const busyId = setQuantity.isPending
     ? setQuantity.variables?.productId

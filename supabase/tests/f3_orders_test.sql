@@ -1713,11 +1713,11 @@ select set_eq($$ select id from public.list_my_orders('done') $$,
   $$ select id from t_ord where name = 'l_done' $$, '(l) list_my_orders(done) traz o rejeitado');
 select results_eq(
   $$ select code, checkout_group_id is not null, status, agreement_status, store_name, store_slug, item_count,
-            total_kz, mode, needs_action
+            total_kz, mode, building, room, meeting_point, needs_action
        from public.list_my_orders('active') where id = pg_temp.o('l_counter') $$,
   $$ values (pg_temp.code('l_counter'), true, 'accepted'::public.order_status,
              'seller_counter'::public.agreement_status, 'Sumos da Eva'::text, 'sumos-da-eva'::text, 1, 600,
-             'meeting_point'::public.delivery_mode, true) $$,
+             'meeting_point'::public.delivery_mode, null::text, null::text, 'Biblioteca'::text, true) $$,
   '(l) a linha do pedido com contraproposta tem o código, a loja, o total e o local atual');
 select is((select id from public.list_my_orders('active') offset 4 limit 1), pg_temp.o('l_new'),
   '(l) ordena por created_at desc: o mais antigo fica no fim');

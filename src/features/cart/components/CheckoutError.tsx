@@ -22,8 +22,8 @@ export function CheckoutError({ code, productName }: CheckoutErrorProps) {
   useEffect(() => titleRef.current?.focus(), []);
 
   return (
+    // Sem role="alert": o foco no título já o anuncia, uma só vez.
     <section
-      role="alert"
       aria-labelledby={titleId}
       className="flex flex-col items-center gap-3 rounded-lg border-2 border-ink bg-surface px-4 py-7 text-center text-ink"
     >

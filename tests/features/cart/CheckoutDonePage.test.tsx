@@ -27,6 +27,9 @@ function order(overrides: Partial<OrderSummary> = {}): OrderSummary {
     totalKz: 4200,
     itemCount: 2,
     mode: 'classroom',
+    building: 'B',
+    room: '12',
+    meetingPoint: null,
     needsAction: false,
     createdAt: '2026-11-30T09:10:00Z',
     checkoutGroupId: 'g1',
@@ -58,6 +61,9 @@ beforeEach(() => {
         totalKz: 500,
         itemCount: 1,
         mode: 'meeting_point',
+        building: null,
+        room: null,
+        meetingPoint: 'Cantina',
       }),
       order({ id: 'o3', code: 'ZZZZZZ', storeName: 'Outra loja', checkoutGroupId: 'g0' }),
     ],
@@ -79,11 +85,11 @@ describe('CheckoutDonePage (C09)', () => {
     expect(ana).toHaveAttribute('href', '/pedidos/A3F2K9');
     expect(within(ana).getByText('A aguardar')).toBeInTheDocument();
     expect(within(ana).getByText('Pedido #A3F2K9 · 2 produtos')).toBeInTheDocument();
-    expect(within(ana).getByText('Entrega na sala')).toBeInTheDocument();
+    expect(within(ana).getByText('Entrega na sala · B · 12')).toBeInTheDocument();
     expect(ana.textContent).toContain(formatKz(4200));
     const bloco = screen.getByRole('link', { name: /Salgados do Bloco/ });
     expect(within(bloco).getByText('Pedido #B7K1M2 · 1 produto')).toBeInTheDocument();
-    expect(within(bloco).getByText('Ponto de encontro')).toBeInTheDocument();
+    expect(within(bloco).getByText('Ponto de encontro · Cantina')).toBeInTheDocument();
     expect(screen.queryByText('Outra loja')).not.toBeInTheDocument();
   });
 

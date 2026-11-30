@@ -578,7 +578,7 @@ isOneToOne: true
                            },
 "list_my_orders":
 { Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_filter": string,"p_limit"?: number }; Returns: {
-              "agreement_status": Database["public"]['Enums']["agreement_status"],"checkout_group_id": string,"code": string,"created_at": string,"id": string,"item_count": number,"mode": Database["public"]['Enums']["delivery_mode"],"needs_action": boolean,"status": Database["public"]['Enums']["order_status"],"store_name": string,"store_slug": string,"total_kz": number
+              "agreement_status": Database["public"]['Enums']["agreement_status"],"building": string,"checkout_group_id": string,"code": string,"created_at": string,"id": string,"item_count": number,"meeting_point": string,"mode": Database["public"]['Enums']["delivery_mode"],"needs_action": boolean,"room": string,"status": Database["public"]['Enums']["order_status"],"store_name": string,"store_slug": string,"total_kz": number
             }[]
                            },
 "list_store_orders":

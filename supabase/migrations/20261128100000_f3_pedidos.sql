@@ -1854,6 +1854,9 @@ returns table (
   item_count integer,
   total_kz integer,
   mode public.delivery_mode,
+  building text,
+  room text,
+  meeting_point text,
   created_at timestamptz,
   needs_action boolean
 )
@@ -1871,7 +1874,7 @@ begin
   return query
     select o.id, o.code::text, o.checkout_group_id, o.status, d.agreement_status, s.name, s.slug,
            (select count(*)::integer from public.order_items i where i.order_id = o.id),
-           o.total_kz, d.mode, o.created_at,
+           o.total_kz, d.mode, d.building, d.room, d.meeting_point, o.created_at,
            (o.status = 'delivered' or (o.status = 'accepted' and d.agreement_status = 'seller_counter'))
       from public.orders o
       join public.stores s on s.id = o.store_id

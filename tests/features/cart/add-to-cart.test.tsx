@@ -135,6 +135,32 @@ describe('visitante (C06)', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it('se o produto guardado esgotou entretanto, o C07 avisa sem juntar nada', async () => {
+    sessionStorage.setItem(
+      'paia:pending-cart',
+      JSON.stringify({ productId: 'p-bolo', quantity: 1, at: Date.now() }),
+    );
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    api.addToCart.mockRejectedValue(new CheckoutError(new RpcError('x', 'OUT_OF_STOCK', 'p-bolo')));
+    renderRoutes(
+      [
+        {
+          path: '/carrinho',
+          element: (
+            <>
+              <CartPage />
+              <Toaster />
+            </>
+          ),
+        },
+      ],
+      '/carrinho',
+    );
+    expect(await screen.findByText(MESSAGES.outOfStock())).toBeInTheDocument();
+    expect(api.addToCart).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('paia:pending-cart')).toBeNull();
+  });
+
   it('o carrinho do visitante é uma ligação para /carrinho, sem contador', () => {
     wrap(<CartButton />);
     expect(screen.getByRole('link', { name: 'Carrinho' })).toHaveAttribute('href', '/carrinho');

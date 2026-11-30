@@ -1,6 +1,7 @@
 // Ecrãs C07 e C07b: a linha do carrinho (s-line), com a quantidade (s-qty) e os estados de um
 // produto que mudou: indisponível, esgotado ou acima do stock.
 import { Minus, Plus } from 'lucide-react';
+import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/features/seller/components/form-ui';
 import { ProductPhoto } from '@/features/catalog/components/ProductPhoto';
@@ -27,6 +28,7 @@ const stepper = cn(
 );
 
 export function CartLine({ line, busy, onQuantity, onRemove }: CartLineProps) {
+  const maxId = useId();
   const problem = lineProblem(line);
   const stock = line.stock ?? 0;
   const off = problem === 'unavailable' || problem === 'soldout';
@@ -132,7 +134,7 @@ export function CartLine({ line, busy, onQuantity, onRemove }: CartLineProps) {
                 <button
                   type="button"
                   aria-label="Aumentar"
-                  aria-describedby={line.quantity >= stock ? `${line.productId}-max` : undefined}
+                  aria-describedby={line.quantity >= stock ? maxId : undefined}
                   disabled={busy || line.quantity >= stock || line.quantity >= 99}
                   onClick={() => onQuantity(line.quantity + 1)}
                   className={stepper}
@@ -152,10 +154,7 @@ export function CartLine({ line, busy, onQuantity, onRemove }: CartLineProps) {
               </Button>
             </div>
             {line.quantity >= stock ? (
-              <p
-                id={`${line.productId}-max`}
-                className="m-0 font-body text-small font-medium text-ink-muted"
-              >
+              <p id={maxId} className="m-0 font-body text-small font-medium text-ink-muted">
                 {onlyLeft(stock)}
               </p>
             ) : (

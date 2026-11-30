@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CheckoutError } from '@/features/cart/api';
@@ -265,7 +266,26 @@ describe('CheckoutPage (C08), o envio', () => {
   });
 });
 
+/** O S02 é uma região com o título; não é um alerta (o foco no título já o anuncia). */
+const s02 = () =>
+  screen.findByRole('region', { name: /^(O preço mudou|Não conseguimos enviar o pedido)$/ });
+
 describe('CheckoutPage, S02', () => {
+  it('o S02 tem só o «Voltar» no cabeçalho, o foco no título e nenhum alerta', async () => {
+    const user = userEvent.setup();
+    api.createCheckout.mockRejectedValueOnce(productError('OUT_OF_STOCK', 'p-past'));
+    renderCheckout();
+    await fill(user);
+    await user.click(send());
+    const region = await s02();
+    expect(within(region).getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Voltar ao carrinho' })).toBeInTheDocument();
+    expect(within(header).queryByRole('heading')).not.toBeInTheDocument();
+    expect(within(header).queryByText('Passo 2 de 2')).not.toBeInTheDocument();
+  });
+
   it('OUT_OF_STOCK: «Não conseguimos enviar o pedido» com o nome, e o carrinho volta a ser lido', async () => {
     const user = userEvent.setup();
     api.createCheckout.mockRejectedValueOnce(productError('OUT_OF_STOCK', 'p-past'));
@@ -273,7 +293,7 @@ describe('CheckoutPage, S02', () => {
     await fill(user);
     const reads = api.getMyCart.mock.calls.length;
     await user.click(send());
-    const alert = await screen.findByRole('alert');
+    const alert = await s02();
     expect(
       within(alert).getByRole('heading', { name: 'Não conseguimos enviar o pedido' }),
     ).toBeInTheDocument();
@@ -289,9 +309,7 @@ describe('CheckoutPage, S02', () => {
     renderCheckout();
     await fill(user);
     await user.click(send());
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Brigadeiros (6) já não está à venda.',
-    );
+    expect(await s02()).toHaveTextContent('Brigadeiros (6) já não está à venda.');
   });
 
   it('PRICE_CHANGED nomeia o produto cujo preço mudou no carrinho relido, não o do servidor', async () => {
@@ -304,7 +322,7 @@ describe('CheckoutPage, S02', () => {
     );
     api.getMyCart.mockResolvedValue(changed);
     await user.click(send());
-    const alert = await screen.findByRole('alert');
+    const alert = await s02();
     expect(within(alert).getByRole('heading', { name: 'O preço mudou' })).toBeInTheDocument();
     expect(alert).toHaveTextContent(MESSAGES.priceChanged('Brigadeiros (6)'));
     expect(alert).toHaveTextContent(
@@ -319,6 +337,89 @@ describe('CheckoutPage, S02', () => {
     renderCheckout();
     await fill(user);
     await user.click(send());
-    expect(await screen.findByRole('alert')).toHaveTextContent(MESSAGES.priceChanged());
+    expect(await s02()).toHaveTextContent(MESSAGES.priceChanged());
+  });
+
+  it('um carrinho relido com outro preço (depois de uma falha de rede) mostra o S02 antes de outro envio', async () => {
+    const user = userEvent.setup();
+    api.createCheckout.mockRejectedValueOnce(new RpcError(MESSAGES.generic, NETWORK));
+    renderCheckout();
+    await fill(user);
+    api.getMyCart.mockResolvedValue(
+      twoStoreCart().map((l) => (l.productId === 'p-brig' ? { ...l, unitPriceKz: 1400 } : l)),
+    );
+    await user.click(send());
+    const region = await s02();
+    expect(within(region).getByRole('heading', { name: 'O preço mudou' })).toBeInTheDocument();
+    expect(region).toHaveTextContent(MESSAGES.priceChanged('Brigadeiros (6)'));
+    expect(api.createCheckout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CheckoutPage, o carrinho do C08 fica fixo', () => {
+  it('os totais e o expected_total_kz vêm do carrinho lido ao abrir, não de uma releitura', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderCheckout();
+    await fill(user);
+    // Outra releitura muda só a quantidade (sem mudar preços): o C08 continua com o que mostrou.
+    act(() => {
+      queryClient.setQueryData(
+        ['cart'],
+        twoStoreCart().map((l) => (l.productId === 'p-bolo' ? { ...l, quantity: 5 } : l)),
+      );
+    });
+    expect(
+      screen.getByRole('region', { name: `Doces da Ana · ${formatKz(4200)}` }),
+    ).toBeInTheDocument();
+    await user.click(send());
+    expect(api.createCheckout.mock.calls[0]?.[1]?.[0]).toMatchObject({ expectedTotalKz: 4200 });
+  });
+
+  it('o carrinho do C08 não volta a ser lido ao voltar ao separador', async () => {
+    renderCheckout();
+    await screen.findByRole('region', { name: `Doces da Ana · ${formatKz(4200)}` });
+    const reads = api.getMyCart.mock.calls.length;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.getMyCart.mock.calls.length).toBe(reads);
+    focusManager.setFocused(undefined);
+  });
+});
+
+describe('CheckoutPage, request_id antigo', () => {
+  it('depois de uma falha de rede com o carrinho já vazio, apaga o id: um carrinho novo igual usa outro', async () => {
+    const user = userEvent.setup();
+    api.createCheckout.mockRejectedValueOnce(new RpcError(MESSAGES.generic, NETWORK));
+    const first = renderCheckout();
+    await fill(user);
+    api.getMyCart.mockResolvedValue([]);
+    await user.click(send());
+    expect(await screen.findByText(MESSAGES.cartEmptyAfterSend)).toBeInTheDocument();
+    expect(sessionStorage.getItem('paia:checkout-request')).toBeNull();
+    first.unmount();
+
+    api.getMyCart.mockResolvedValue(twoStoreCart());
+    renderCheckout();
+    await fill(user);
+    await user.click(send());
+    await waitFor(() => expect(api.createCheckout).toHaveBeenCalledTimes(2));
+    expect(api.createCheckout.mock.calls[1]?.[0]).not.toBe(api.createCheckout.mock.calls[0]?.[0]);
+  });
+
+  it('um id guardado há mais de 30 minutos não é reutilizado', async () => {
+    const user = userEvent.setup();
+    api.createCheckout.mockRejectedValueOnce(new RpcError(MESSAGES.generic, NETWORK));
+    const first = renderCheckout();
+    await fill(user);
+    await user.click(send());
+    await screen.findByRole('alert');
+    first.unmount();
+    vi.setSystemTime(new Date('2026-11-30T09:40:00Z'));
+    renderCheckout();
+    await fill(user);
+    await user.click(send());
+    await waitFor(() => expect(api.createCheckout).toHaveBeenCalledTimes(2));
+    expect(api.createCheckout.mock.calls[1]?.[0]).not.toBe(api.createCheckout.mock.calls[0]?.[0]);
   });
 });
