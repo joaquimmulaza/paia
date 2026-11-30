@@ -319,6 +319,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Confirmação de email no registo e CAPTCHA (hoje a enumeração de emails no registo é aceite em desenvolvimento).
 - Carregamento por rota (o bundle tem mais de 700 kB) e um índice de trigramas para a pesquisa, quando o catálogo crescer.
 - Logótipo completo recortado e transparente (o cabeçalho ainda usa `paia-logo.png`). Os ícones da PWA estão feitos (2026-11-30); falta a aprovação do responsável antes do piloto (§14).
+  - Ícones da PWA aprovados pelo responsável em 2026-11-30 e juntos em `main`.
 - Análise da Lei 22/11 e textos legais (Termos, Política de privacidade).
 
 ### Menores, sem fase marcada
@@ -333,6 +334,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 ### Pendente do responsável (ícone da PWA)
 
 - Aprovar os ícones em `public/icons/` (spec §14: «o responsável aprova-os antes do piloto»), em especial a versão maskable e a margem do apple-touch.
+- Aprovado pelo responsável em 2026-11-30, com autorização para juntar em `main` (deploy de produção pela Vercel).
 
 ### Pendente do responsável (F3)
 
