@@ -5,7 +5,7 @@
 // aprovada (STORE_NOT_APPROVED) mostra o texto do F2.
 import { CircleAlert, Clock, Info, MapPin } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
 import { PageShell } from '@/components/paia/PageShell';
@@ -170,7 +170,19 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
     setSheetState(next);
   }
 
-  const focusState = () => headingRef.current?.focus();
+  // O foco vai para o estado só depois de o React desenhar o pedido relido: a releitura pode
+  // trocar o cabeçalho (por exemplo, de «Marta S. pediu» para «Aceite») e um foco dado antes
+  // ficaria num elemento que sai do ecrã.
+  const [focusFor, setFocusFor] = useState<string | null>(null);
+  const focusState = () => {
+    const fresh = queryClient.getQueryData<OrderDetail | null>(orderKeys.storeOrder(queryCode));
+    setFocusFor(fresh ? versionOf(fresh) : version);
+  };
+  useEffect(() => {
+    if (focusFor === null || focusFor !== version) return;
+    setFocusFor(null);
+    headingRef.current?.focus();
+  }, [focusFor, version]);
 
   /** Uma ação na página: o resultado é anunciado e o foco vai para o estado. */
   async function act(run: () => Promise<void>) {
@@ -588,9 +600,14 @@ function ActiveOrder({
       <LocationOffer
         variant="agreed"
         title="Local combinado"
-        place={locationSummary(order.delivery)}
+        place={order.delivery.preferredAt ? current : locationSummary(order.delivery)}
       >
-        <OfferLine>{whenText(order.delivery.preferredAt, now)}</OfferLine>
+        {/* Como no V09: o que foi pedido e o total a receber, no cartão do local. */}
+        <OfferLine>
+          {order.delivery.preferredAt ? '' : `${whenText(null, now)} · `}
+          {order.items.map((i) => `${i.quantity} × ${i.productName}`).join(', ')} ·{' '}
+          {formatKz(order.totalKz)} a receber
+        </OfferLine>
         {accepted && (
           <OfferActions>
             <Button size="sm" variant="secondary" onClick={onPropose}>
@@ -622,15 +639,18 @@ function ActiveOrder({
         />
       )}
 
-      <section
-        aria-labelledby={`${id}-items`}
-        className="flex flex-col gap-2 rounded-lg border-2 border-ink bg-surface p-4 text-ink"
-      >
-        <h2 id={`${id}-items`} className={kicker}>
-          {closed ? 'O que foi pedido' : 'Resumo'}
-        </h2>
-        <Lines order={order} />
-      </section>
+      {/* Com o local combinado, os itens já vão no cartão do local (V09). */}
+      {(closed || !agreed) && (
+        <section
+          aria-labelledby={`${id}-items`}
+          className="flex flex-col gap-2 rounded-lg border-2 border-ink bg-surface p-4 text-ink"
+        >
+          <h2 id={`${id}-items`} className={kicker}>
+            {closed ? 'O que foi pedido' : 'Resumo'}
+          </h2>
+          <Lines order={order} />
+        </section>
+      )}
 
       {accepted && (
         <div className="flex flex-col gap-2">

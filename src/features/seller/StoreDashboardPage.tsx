@@ -107,6 +107,12 @@ export function StoreDashboardPage() {
         ))}
       </ul>
 
+      {store.publishedProductsCount > 0 && (
+        <Button asChild variant="primary" className="w-full">
+          <Link to="/vender/produtos/novo">Publicar produto</Link>
+        </Button>
+      )}
+
       {newCount > 0 && <NeedsYou />}
 
       <nav

@@ -184,7 +184,12 @@ export function StoreOrdersPage() {
       }
       className="gap-3.5"
     >
-      <div role="group" aria-label="Filtrar pedidos" className="flex flex-wrap gap-2">
+      {/* d-tabs: uma linha só, com deslocação horizontal se faltar espaço. */}
+      <div
+        role="group"
+        aria-label="Filtrar pedidos"
+        className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
+      >
         {tabs.map((t) => (
           <button
             key={t.filter}
@@ -194,7 +199,7 @@ export function StoreOrdersPage() {
               const value = PARAM[t.filter];
               setParams(value ? { ver: value } : {}, { replace: true });
             }}
-            className={chipClass}
+            className={cn(chipClass, 'border px-3')}
           >
             {t.label}
           </button>

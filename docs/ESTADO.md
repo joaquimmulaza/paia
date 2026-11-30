@@ -276,12 +276,13 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 
 ### Do F3, para decidir
 
-- **Revisão final do branch `f3-pedidos-vendedor` (2026-11-30, revisor opus, code-review high + security-review):** 0 Critical, 2 Important, 5 Minor. Corrigido: a região «Este pedido mudou» passou a um sítio fixo do pedido do vendedor (`9b33d35`). O outro Important (o foco perdia-se depois de aceitar) não se reproduziu: o teste novo passou sem mudanças e fica a guardar o comportamento. Os Minor ficam adiados:
+- **Revisão final do branch `f3-pedidos-vendedor` (2026-11-30, revisor opus, code-review high + security-review):** 0 Critical, 2 Important, 5 Minor. Corrigido: a região «Este pedido mudou» passou a um sítio fixo do pedido do vendedor (`9b33d35`). O outro Important (o foco perdia-se depois de aceitar) parecia não se reproduzir, mas o teste falhava às vezes com a máquina ocupada: o foco passou a ir para o estado só depois de o pedido relido estar no ecrã. Os Minor ficam adiados:
   - «Sim, confirmo este local» sem proposta (`lastProposalId` nulo) segue pelo caminho da proposta. É improvável, porque o checkout cria sempre a proposta inicial.
   - «Mudar o local» e «Cancelar pedido» continuam ativos enquanto «Marcar como pronto/entregue» está a correr. O servidor protege com `INVALID_TRANSITION`.
   - `notificationText` não tem guarda para um código de pedido nulo. Hoje não acontece, por causa do cascade.
   - A limpeza do `e2e/orders.spec.ts` confia no cascade para os itens, os detalhes, as notificações e o carrinho.
   - O pedido «Entregue» do seed conclui-se sozinho 2 dias depois de um `db reset`.
+- **Comparação com o canvas (2026-11-30, a 375 px):** o logótipo passou a `public/paia-logo.png`, recortado à marca e transparente (18 KB em vez de 1 MB). O `logo.png` tinha quase metade da altura em margem branca, e a marca ficava com ~14 px; agora tem 32 px no cabeçalho, a pedido do responsável. O V04 mostra sempre «Publicar produto», o V07 tem os separadores numa linha e o V09 mostra os itens e o total no cartão do local, como no canvas. Fica de fora: no V08, o título «Pedido #XXXXXX» com a etiqueta parte em duas linhas a 375 px (o código passou de 4 para 6 caracteres).
 - **Dívida de produto:** «Precisa de ti» (V04) não mostra as propostas de local do comprador.
 
 - **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.

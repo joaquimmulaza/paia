@@ -236,7 +236,12 @@ describe('StoreOrderPage · em curso (V09, V09b, V09c)', () => {
     expect(within(steps).getAllByRole('listitem')[0]).toHaveTextContent('Recebido');
     const agreed = screen.getByRole('region', { name: 'Local combinado' });
     expect(agreed).toHaveTextContent('Entrega na sala · B · 12');
-    expect(agreed).toHaveTextContent('Hoje, 12:00');
+    expect(agreed).toHaveTextContent('Entrega na sala · B · 12 · Hoje, 12:00');
+    // Como no V09: o que foi pedido e o total vão no cartão do local, sem «Resumo» à parte.
+    expect(agreed).toHaveTextContent(
+      '2 × Fatia de bolo de chocolate, 1 × Brigadeiros (6) · 4 200 Kz a receber',
+    );
+    expect(screen.queryByRole('region', { name: 'Resumo' })).toBeNull();
     const contact = await screen.findByRole('region', { name: 'Contacto do comprador' });
     expect(within(contact).getByRole('link')).toHaveAttribute('href', 'tel:923456789');
 

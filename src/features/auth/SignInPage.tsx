@@ -54,7 +54,7 @@ export function SignInPage() {
 
   return (
     <PageShell header={<AppHeader back="/" />} className="gap-5.5">
-      <img src="/logo.png" alt="PAIÁ" className="block h-10 w-auto self-start mix-blend-multiply" />
+      <img src="/paia-logo.png" alt="PAIÁ" className="block h-10 w-auto self-start" />
       <h1 className="m-0 font-display text-display-xl font-bold text-ink uppercase">
         Entra no <mark className="rounded-sm bg-brand px-1.5 text-ink">PAIÁ</mark>
       </h1>

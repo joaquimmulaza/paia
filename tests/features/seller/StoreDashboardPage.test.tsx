@@ -80,6 +80,11 @@ describe('StoreDashboardPage (V04b)', () => {
       '/vender/produtos?filtro=ocultos',
     );
     expect(screen.queryByText('Publica o primeiro produto')).not.toBeInTheDocument();
+    // V04: com produtos, «Publicar produto» fica por baixo dos contadores.
+    expect(screen.getByRole('link', { name: 'Publicar produto' })).toHaveAttribute(
+      'href',
+      '/vender/produtos/novo',
+    );
   });
 
   it('tem a navegação da loja, com «Pedidos recebidos»', async () => {
