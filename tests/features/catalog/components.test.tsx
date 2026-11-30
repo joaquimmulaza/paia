@@ -174,11 +174,12 @@ describe('ações de fases seguintes', () => {
     expect(screen.getByRole('link', { name: 'Carrinho' })).toHaveAttribute('href', '/carrinho');
   });
 
-  it('NotificationsButton mostra «Disponível em breve»', async () => {
-    const user = userEvent.setup();
+  it('NotificationsButton liga a /notificacoes', () => {
     wrap(<NotificationsButton />);
-    await user.click(screen.getByRole('button', { name: 'Notificações' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Notificações/ })).toHaveAttribute(
+      'href',
+      '/notificacoes',
+    );
   });
 
   it('ReportLink de produto mostra «Disponível em breve»', async () => {

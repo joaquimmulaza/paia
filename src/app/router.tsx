@@ -13,6 +13,7 @@ import { CheckoutPage } from '@/features/cart/CheckoutPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 import { HomePage } from '@/features/catalog/HomePage';
 import { OrderPage } from '@/features/orders/OrderPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { OrdersPage } from '@/features/orders/OrdersPage';
 import { ProductPage } from '@/features/catalog/ProductPage';
 import { StorePage } from '@/features/catalog/StorePage';
@@ -24,6 +25,8 @@ import { StoreDashboardPage } from '@/features/seller/StoreDashboardPage';
 import { StoreEditPage } from '@/features/seller/StoreEditPage';
 import { StoreRequestPage } from '@/features/seller/StoreRequestPage';
 import { StoreRequestViewPage } from '@/features/seller/StoreRequestViewPage';
+import { StoreOrderPage } from '@/features/seller/orders/StoreOrderPage';
+import { StoreOrdersPage } from '@/features/seller/orders/StoreOrdersPage';
 import { StoreStatusPage } from '@/features/seller/StoreStatusPage';
 import { RequireAuth, RequireGuest } from './guards';
 import { NotFoundPage } from './NotFoundPage';
@@ -181,6 +184,32 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <ProductFormPage />
+      </RequireAuth>
+    ),
+  },
+  // Notificações (K04): só com sessão; sem ela, o sino leva a entrar e volta aqui.
+  {
+    path: '/notificacoes',
+    element: (
+      <RequireAuth>
+        <NotificationsPage />
+      </RequireAuth>
+    ),
+  },
+  // Pedidos do vendedor (V07–V09): só com sessão; a base só devolve os da loja de quem chama.
+  {
+    path: '/vender/pedidos',
+    element: (
+      <RequireAuth>
+        <StoreOrdersPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/vender/pedidos/:codigo',
+    element: (
+      <RequireAuth>
+        <StoreOrderPage />
       </RequireAuth>
     ),
   },

@@ -39,7 +39,7 @@ export function AdminShell({ active, children }: { active: AdminSection; childre
           className={cn('mx-1.5 mb-1.5 self-start rounded-sm p-0.5', focusRing)}
           aria-label="PAIÁ, ir para o início"
         >
-          <img src="/logo.png" alt="" className="block h-7 w-auto mix-blend-multiply" />
+          <img src="/paia-logo.png" alt="" className="block h-7 w-auto" />
         </Link>
         <p className="mx-2 mt-3.5 mb-1 font-display text-label font-bold text-ink-muted uppercase">
           Administração

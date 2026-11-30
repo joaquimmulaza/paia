@@ -6,13 +6,14 @@
 
 ## Agora
 
-- **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
-- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 10 (pedidos do vendedor: V04, V04c, V07–V09, V08b, V09b, V09c), **em pausa por ordem do responsável (2026-11-30)** até nova instrução. Faltam as Tasks 10, 11 e 12 e a revisão final do branch.
-- **Trabalho a meio:** nenhum. O F3 parou depois da Task 9, por ordem do responsável. O branch `claude/serene-cannon-ahzxid` foi junto em `main` em 2026-11-30, com autorização do responsável, e a migração do F3 foi aplicada no Supabase remoto (ver «Online»). Online, o comprador já tem carrinho, checkout e pedidos; o vendedor ainda não vê os pedidos recebidos (Task 10), e o sino ainda não abre as notificações (Task 11).
+- **Fase atual:** F3 · Pedidos, **em revisão**: as 12 tarefas estão feitas no branch `f3-pedidos-vendedor`; falta a revisão final do branch (desenho em `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
+- **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
+- **Tarefa seguinte:** revisão final feita (ver «Do F3, para decidir»); falta o merge em `main` só com autorização do responsável. A migração do F3 já está no remoto; este branch não muda a base (só o `seed.sql`, que é só local).
+- **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com as Tasks 10, 11 e 12 feitas. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
 - **Branches:**
-  - `main` tem F0, F1 e F2;
-  - `claude/serene-cannon-ahzxid` tem a correção do «Quero vender» e o desenho do F3;
+  - `main` tem F0, F1, F2 e o F3 até à Task 9;
+  - `f3-pedidos-vendedor` tem as Tasks 10 a 12 do F3 (em curso);
+  - `claude/serene-cannon-ahzxid` já está junto em `main` (Tasks 1–9 do F3);
   - `f0-fundacao`, `f1-catalogo` e `f2-vender` estão já juntos em `main` e não se escreve mais neles.
 - **Autorizações do responsável para o F3 (2026-11-28):** `pg_cron` para a conclusão automática, também no remoto; rotas do vendedor em `/vender/pedidos`. O responsável acrescentou `https://paia-ugs.vercel.app/recuperar` às Redirect URLs do Supabase remoto.
 
@@ -92,6 +93,9 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 7. Recuperação da palavra-passe (K01b, K01c) | `5cd04c4`, `5b61bc2` |
 | 8. Carrinho e checkout (C06–C09, C07b, S02) | `d6fc31d`, `348b4d0` |
 | 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
+| 10. Pedidos do vendedor (V04, V04c, V07–V09, V08b, V09b, V09c) | `f6af593` (branch `f3-pedidos-vendedor`) |
+| 11. Notificações (K04, sino e contadores em tempo real) | `8df68fe` (branch `f3-pedidos-vendedor`) |
+| 12. Ponta a ponta, seed, acessibilidade, README e verificação | `75a3f93` (branch `f3-pedidos-vendedor`) |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -236,6 +240,24 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: os avisos «Este pedido mudou» vivem numa região `role="status"` sempre presente e somem quando o pedido muda ou uma folha abre; o pedido concluído mostra os cinco passos feitos — custo: nenhum.
 - Ruling: `/pedidos` exige sessão; o `PlaceholderPage` do F0 foi apagado; `tests/setup.ts` tem por omissão uma resposta 0 para o contador de pedidos — custo: nenhum.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
+- Ruling (Task 10): o V06b já funcionava: o diálogo de apagar do F2 mostra o texto de `PRODUCT_HAS_ORDERS` (o teste novo passou à primeira); só se juntou o teste — custo: nenhum.
+- Ruling (Task 10): `acceptOrder` segue a assinatura da Task 6 (`{ confirm: true, expectedProposalId }` ou `{ confirm: false, proposal, expectedProposalId }`), não o `acceptOrder(id, true)` do plano — custo: nenhum.
+- Ruling (Task 10): o nome do comprador vai sem artigo e os textos não têm género («Marta S. pediu», «Marta S. recebe um aviso», «tu e Marta S. passam a ver o telefone um do outro»), porque o PAIÁ não guarda o género — custo: nenhum.
+- Ruling (Task 10): o primeiro passo do vendedor é «Recebido» (`OrderSteps` ganhou `labels`); o vendedor não tem histórico (o V09 do canvas não o mostra) — custo: nenhum.
+- Ruling (Task 10): os ecrãs dos pedidos do vendedor só exigem sessão, não a loja aprovada: uma loja suspensa continua a ver os pedidos e cada ação dá o texto do F2 («Esta loja não está aprovada.») — custo: nenhum.
+- Ruling (Task 10): o V07 mostra uma lista por separador (o canvas mostra «Novos» e «Em curso» juntos); os números dos separadores vêm de `count_store_orders` — custo: nenhum.
+- Ruling (Task 10): no V04, os contadores dos pedidos ficam numa linha própria (2) por cima dos três dos produtos do F2; «Precisa de ti» só aparece com pedidos novos e mostra até 5, sem as propostas de local do comprador (essas aparecem no V07, «O comprador propôs outro local») — custo: o vendedor só vê a proposta do comprador pela notificação ou pelo V07.
+- Ruling (Task 10): no V09c, «Estava combinado:» passou a «Antes: [proposta anterior]», porque a proposta anterior pode não ter sido combinada — custo: nenhum.
+- Ruling (Task 12): os dois pedidos do seed (da Sara: «A aguardar» na Doces da Ana e «Entregue» nos Salgados do Bloco) criam-se pelas funções do servidor, com `request.jwt.claims` de cada conta, para terem o stock, os eventos e as notificações certos — custo: o seed fica dependente das assinaturas dessas funções.
+- Ruling (Task 12): no `e2e/orders.spec.ts`, a compradora é uma conta nova; os vendedores são contas do seed com uma palavra-passe gerada só durante o teste e o email confirmado, que no fim voltam a não servir para entrar; os pedidos da compradora, a conta e o stock voltam ao estado do seed. O `e2e/password-reset.spec.ts` usa uma conta nova (não há palavra-passe do seed a repor) — custo: nenhum.
+- Ruling (Task 12): o axe corre em C07, C08, C09, C10, C11, C12, C13, K04, V04, V07, V08, V09 (pronto e rejeitado), K01b e K01c, com as folhas fechadas — custo: as folhas abertas (C11b, C11c, V08b, V09b) só têm os testes de unidade.
+- Ruling (Task 12): os testes da base do F1 e do F2 passam a apagar os pedidos do seed antes dos produtos (como o F3 já fazia); sem isso, o trigger `PRODUCT_HAS_ORDERS` abortava-os — custo: nenhum.
+- Ruling (Task 12): o processo da skill `10x-Team:qa-engineer` (perguntas e o estado em `.10x/`) não se aplicou: o plano já fixa os casos e o projeto não usa `.10x/` — custo: nenhum.
+- Ruling (Task 11): sem sessão, o sino é a ligação a `/notificacoes`, que pede para entrar e volta (o `RequireAuth`); não abre a C06, cujo texto é sobre comprar um produto — custo: o visitante vê o ecrã de entrar em vez da folha.
+- Ruling (Task 11): as notificações novas ficam em brand-tint e a negrito, com «Não lida» só para os leitores de ecrã (o `p-sr` do canvas); tocar marca como lida sem esperar e abre o destino — custo: se a marcação falhar, a notificação volta a aparecer por ler.
+- Ruling (Task 11): dicas novas por baixo da frase: «Aceita ou rejeita.» (pedido novo) e «Confirma ou propõe outro.» (local proposto pelo comprador); «A tua loja precisa de correções.» abre `/vender/estado` — custo: nenhum.
+- Ruling (Task 11): o canal do Realtime monta-se em `Providers` (componente `NotificationsRealtime`, com o id da sessão); a troca de conta limpa a cache e muda o canal — custo: nenhum.
+- Ruling (Task 10): a folha de proposta do vendedor chama-se «Mudar o local» com o local combinado e «Propor outro local» nos outros casos, começa no local atual sem hora e só oferece sala e ponto de encontro — custo: nenhum.
 
 ## Pontos adiados
 
@@ -253,6 +275,15 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A ligação entre `kind` e `*_option_id` nos dados académicos não é imposta; não há histórico de quem deu o papel de administrador.
 
 ### Do F3, para decidir
+
+- **Revisão final do branch `f3-pedidos-vendedor` (2026-11-30, revisor opus, code-review high + security-review):** 0 Critical, 2 Important, 5 Minor. Corrigido: a região «Este pedido mudou» passou a um sítio fixo do pedido do vendedor (`9b33d35`). O outro Important (o foco perdia-se depois de aceitar) parecia não se reproduzir, mas o teste falhava às vezes com a máquina ocupada: o foco passou a ir para o estado só depois de o pedido relido estar no ecrã. Os Minor ficam adiados:
+  - «Sim, confirmo este local» sem proposta (`lastProposalId` nulo) segue pelo caminho da proposta. É improvável, porque o checkout cria sempre a proposta inicial.
+  - «Mudar o local» e «Cancelar pedido» continuam ativos enquanto «Marcar como pronto/entregue» está a correr. O servidor protege com `INVALID_TRANSITION`.
+  - `notificationText` não tem guarda para um código de pedido nulo. Hoje não acontece, por causa do cascade.
+  - A limpeza do `e2e/orders.spec.ts` confia no cascade para os itens, os detalhes, as notificações e o carrinho.
+  - O pedido «Entregue» do seed conclui-se sozinho 2 dias depois de um `db reset`.
+- **Comparação com o canvas (2026-11-30, a 375 px):** o logótipo passou a `public/paia-logo.png`, recortado à marca e transparente (18 KB em vez de 1 MB). O `logo.png` tinha quase metade da altura em margem branca, e a marca ficava com ~14 px; agora tem 32 px no cabeçalho, a pedido do responsável. O V04 mostra sempre «Publicar produto», o V07 tem os separadores numa linha e o V09 mostra os itens e o total no cartão do local, como no canvas. Fica de fora: no V08, o título «Pedido #XXXXXX» com a etiqueta parte em duas linhas a 375 px (o código passou de 4 para 6 caracteres).
+- **Dívida de produto:** «Precisa de ti» (V04) não mostra as propostas de local do comprador.
 
 - **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.
 - **Deteção no piloto:** não há métricas nem alertas. Antes do piloto, guardar uma consulta no Logs Explorer do Supabase para `PRICE_CHANGED`, `OUT_OF_STOCK`, `INVALID_TIME` e `CART_EMPTY`, e ver a quota do Realtime (200 ligações).
@@ -293,6 +324,8 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 ## Decisões pendentes do responsável
 
 ### Pendente do responsável (F3)
+
+- **Textos novos da Task 10, que o canvas não tinha:** as frases de estado do vendedor («Marta S. propôs outro local. Confirma ou propõe outro antes de marcares como pronto.», «Propuseste outro local. Esperas que [nome] aceite ou proponha outro.», «O pedido está pronto. Entrega-o no local combinado e marca como entregue.», «Marcaste o pedido como entregue. [nome] confirma a receção, ou o pedido fica concluído sozinho ao fim de 2 dias.», «[nome] confirmou que recebeu o pedido.», «Rejeitaste este pedido. O stock voltou para a loja.», «Cancelaste o pedido na entrega.», «[nome] cancelou o pedido.»); «Aceitar pedido» (com o local confirmado); «A tua proposta · À espera da resposta de [nome].»; «Antes: [proposta]»; as linhas do V07 «O comprador propôs outro local» e «Local combinado · o mais cedo possível»; «agora mesmo», «há N min», «há N horas» e «Há mais de um dia à espera.»; «Não tens pedidos novos.»; «Este pedido não existe ou não é da tua loja.»; «Partilhado porque aceitaste o pedido. Só serve para este pedido.»; as descrições das modalidades do vendedor («Levas à sala do comprador.», «Escreves onde se encontram.»).
 
 - **Textos novos da Task 9, que o canvas não tinha:** as frases de estado do pedido («O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.», «O vendedor aceitou o teu pedido. O local está combinado.», «O vendedor aceitou o teu pedido. Falta ele confirmar o local que propuseste.», «O pedido está pronto. O vendedor vai entregá-lo no local combinado.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente 2 dias depois da entrega.», «O pedido foi cancelado.»); «Local pedido» e «A tua proposta … À espera da confirmação do vendedor.»; os motivos do vendedor no C13 («Não apareceste na entrega.», «Desististe do pedido.»); as linhas do histórico além das do canvas («Propuseste outro local.», «Aceitaste o local.», «O vendedor confirmou o local.», «O vendedor marcou o pedido como pronto.», «O vendedor marcou o pedido como entregue.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente.», …); «Enviado a dd/mm/aa, hh:mm» no C10; «Este pedido não existe ou não é teu.»; a descrição de «Mudar o local» («Combinado: [local] · [hora]. Se propuseres outro, o vendedor tem de aceitar antes de preparar a entrega.»).
 

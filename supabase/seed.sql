@@ -163,3 +163,46 @@ values
   ('b0000000-0000-4000-8000-000000000004', 'admin', 2, now() - interval '30 days', now() - interval '1 day', true,
    'Campanha de exemplo já terminada.',
    'a0000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000007');
+
+-- ---------------------------------------------------------------------------
+-- Pedidos (F3): a Sara faz um checkout com duas lojas. O da Doces da Ana fica
+-- «A aguardar» (pending_seller); o dos Salgados do Bloco é aceite com o local
+-- confirmado, marcado pronto e entregue (delivered). Tudo passa pelas funções
+-- do servidor, como se cada pessoa estivesse com sessão, para respeitar as
+-- mesmas regras (stock, eventos e notificações).
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_buyer constant uuid := 'a0000000-0000-4000-8000-000000000008';
+  v_seller constant uuid := 'a0000000-0000-4000-8000-000000000002';
+  v_ana constant uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_bloco constant uuid := 'b0000000-0000-4000-8000-000000000002';
+  v_group uuid;
+  v_order uuid;
+  v_proposal bigint;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
+  perform public.add_to_cart(
+    (select id from public.products where store_id = v_ana and name = 'Sumo natural'), 2);
+  perform public.add_to_cart(
+    (select id from public.products where store_id = v_bloco and name = 'Pastéis de carne (3)'), 1);
+  v_group := public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    jsonb_build_object('store_id', v_ana, 'expected_total_kz', 1400,
+      'mode', 'classroom', 'building', 'B', 'room', '12', 'notes', 'Estou na fila do meio.'),
+    jsonb_build_object('store_id', v_bloco, 'expected_total_kz', 500,
+      'mode', 'meeting_point', 'meeting_point', 'Cantina')));
+
+  select o.id into v_order
+    from public.orders o where o.checkout_group_id = v_group and o.store_id = v_bloco;
+  select max(p.id) into v_proposal from public.delivery_proposals p where p.order_id = v_order;
+
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_seller, 'role', 'authenticated')::text, true);
+  perform public.accept_order(v_order, true, null, v_proposal);
+  perform public.mark_ready(v_order);
+  perform public.mark_delivered(v_order);
+
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;

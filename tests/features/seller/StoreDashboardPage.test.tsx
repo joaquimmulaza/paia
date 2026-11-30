@@ -1,9 +1,13 @@
-import { screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sellerApi = vi.hoisted(() => ({ getMyStore: vi.fn() }));
 vi.mock('@/features/seller/api', () => sellerApi);
+const ordersApi = vi.hoisted(() => ({ countStoreOrders: vi.fn(), listStoreOrders: vi.fn() }));
+vi.mock('@/features/orders/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/orders/api')>()),
+  ...ordersApi,
+}));
 vi.mock('@/features/auth/AuthProvider', () => ({
   useAuth: () => ({ session: { user: { id: 'user-test' } }, loading: false }),
   currentUserId: () => 'user-test',
@@ -17,6 +21,7 @@ vi.mock('sonner', async (importOriginal) => ({
 import { StoreDashboardPage } from '@/features/seller/StoreDashboardPage';
 import { renderRoutes } from '../../utils/renderRoutes';
 import { makeStore } from './fixtures';
+import { NOW, page, storeSummary } from './orders/fixtures';
 
 function mount() {
   return renderRoutes(
@@ -32,7 +37,11 @@ function mount() {
 
 const approved = makeStore({ status: 'approved', kind: 'approved', logoPath: 'stores/x.webp' });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  ordersApi.countStoreOrders.mockResolvedValue({ newCount: 0, activeCount: 0, staleNewCount: 0 });
+  ordersApi.listStoreOrders.mockResolvedValue(page([]));
+});
 
 describe('StoreDashboardPage (V04b)', () => {
   it('com 0 produtos publicados mostra «Publica o primeiro produto»', async () => {
@@ -71,10 +80,14 @@ describe('StoreDashboardPage (V04b)', () => {
       '/vender/produtos?filtro=ocultos',
     );
     expect(screen.queryByText('Publica o primeiro produto')).not.toBeInTheDocument();
+    // V04: com produtos, «Publicar produto» fica por baixo dos contadores.
+    expect(screen.getByRole('link', { name: 'Publicar produto' })).toHaveAttribute(
+      'href',
+      '/vender/produtos/novo',
+    );
   });
 
-  it('tem a navegação da loja e «Pedidos recebidos» desativado com «Disponível em breve»', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('tem a navegação da loja, com «Pedidos recebidos»', async () => {
     sellerApi.getMyStore.mockResolvedValue(approved);
     mount();
     const nav = await screen.findByRole('navigation', { name: 'Gerir loja' });
@@ -91,11 +104,80 @@ describe('StoreDashboardPage (V04b)', () => {
       'href',
       '/loja/doces-da-ana',
     );
-    const orders = screen.getByRole('button', { name: /Pedidos recebidos/ });
-    expect(orders).toHaveAttribute('aria-disabled', 'true');
-    expect(orders).toHaveTextContent('Disponível em breve');
-    await user.click(orders);
-    expect(toast).toHaveBeenCalledWith('Disponível em breve', expect.anything());
+    expect(within(nav).getByRole('link', { name: 'Pedidos recebidos' })).toHaveAttribute(
+      'href',
+      '/vender/pedidos',
+    );
+    expect(screen.queryByText('Disponível em breve')).not.toBeInTheDocument();
+  });
+
+  it('mostra os contadores dos pedidos (V04c)', async () => {
+    sellerApi.getMyStore.mockResolvedValue(approved);
+    ordersApi.countStoreOrders.mockResolvedValue({ newCount: 3, activeCount: 2, staleNewCount: 1 });
+    mount();
+    expect(await screen.findByRole('link', { name: '3 Pedidos novos' })).toHaveAttribute(
+      'href',
+      '/vender/pedidos',
+    );
+    expect(screen.getByRole('link', { name: '2 Em curso' })).toHaveAttribute(
+      'href',
+      '/vender/pedidos?ver=em-curso',
+    );
+    const nav = screen.getByRole('navigation', { name: 'Gerir loja' });
+    expect(within(nav).getByRole('link', { name: /Pedidos recebidos/ })).toHaveTextContent('3');
+    expect(within(nav).getByLabelText('3 novos')).toBeInTheDocument();
+  });
+
+  it('«Precisa de ti» lista os pedidos novos e destaca os que esperam há mais de 2 horas', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      sellerApi.getMyStore.mockResolvedValue(approved);
+      ordersApi.countStoreOrders.mockResolvedValue({
+        newCount: 2,
+        activeCount: 0,
+        staleNewCount: 1,
+      });
+      ordersApi.listStoreOrders.mockResolvedValue(
+        page([
+          storeSummary({
+            id: 'o1',
+            code: 'H8RT2W',
+            totalKz: 2400,
+            mode: 'meeting_point',
+            createdAt: '2026-11-30T07:00:00Z',
+          }),
+          storeSummary({ id: 'o2', code: 'C4D8P2', createdAt: '2026-11-30T09:55:00Z' }),
+        ]),
+      );
+      mount();
+      const section = await screen.findByRole('region', { name: 'Precisa de ti' });
+      expect(ordersApi.listStoreOrders).toHaveBeenCalledWith('new', undefined);
+      const [stale, fresh] = within(section).getAllByRole('link') as [HTMLElement, HTMLElement];
+      expect(stale).toHaveAttribute('href', '/vender/pedidos/H8RT2W');
+      expect(stale).toHaveTextContent('#H8RT2W · Novo pedido · 2 400 Kz');
+      expect(stale).toHaveTextContent('Há 3 horas à espera. Ponto de encontro');
+      expect(stale).toHaveTextContent('Responder');
+      expect(stale.className).toMatch(/bg-warning-tint/);
+      expect(fresh).toHaveTextContent('Entrega na sala · há 5 min');
+      expect(fresh.className).not.toMatch(/bg-warning-tint/);
+      expect(
+        within(section).getByText(
+          'Os pedidos não expiram. O comprador pode cancelar enquanto esperas.',
+        ),
+      ).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sem pedidos novos não mostra «Precisa de ti»', async () => {
+    sellerApi.getMyStore.mockResolvedValue(approved);
+    mount();
+    await screen.findByRole('navigation', { name: 'Gerir loja' });
+    await waitFor(() => expect(ordersApi.countStoreOrders).toHaveBeenCalled());
+    expect(ordersApi.listStoreOrders).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Precisa de ti' })).not.toBeInTheDocument();
   });
 
   it.each([

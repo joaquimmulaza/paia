@@ -6,14 +6,21 @@ import { currentStep, STEPS } from '../order-text';
 import type { OrderStatus } from '../types';
 import { cn } from '@/lib/utils';
 
-export function OrderSteps({ status }: { status: OrderStatus }) {
+/** O vendedor vê «Recebido» no primeiro passo (V09); o comprador, «Enviado». */
+export function OrderSteps({
+  status,
+  labels = STEPS,
+}: {
+  status: OrderStatus;
+  labels?: ReadonlyArray<string>;
+}) {
   const current = currentStep(status);
   if (current === null) return null;
   // Concluído: os cinco passos feitos, nenhum atual.
   const finished = status === 'completed';
   return (
     <ol aria-label="Passos do pedido" className="m-0 grid list-none grid-cols-5 gap-1 p-0">
-      {STEPS.map((label, i) => {
+      {labels.map((label, i) => {
         const done = finished || i < current;
         const isCurrent = !finished && i === current;
         return (

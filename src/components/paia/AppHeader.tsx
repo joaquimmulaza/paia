@@ -43,9 +43,7 @@ export function AppHeader({
         </Link>
       )}
       {start}
-      {logo && (
-        <img src="/logo.png" alt="PAIÁ" className="block h-[30px] w-auto mix-blend-multiply" />
-      )}
+      {logo && <img src="/paia-logo.png" alt="PAIÁ" className="block h-8 w-auto" />}
       {title && <h1 className="m-0 flex-1 font-display text-title font-bold text-ink">{title}</h1>}
       {actions && <div className="flex items-center gap-2.5">{actions}</div>}
     </header>
