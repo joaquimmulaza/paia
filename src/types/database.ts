@@ -443,7 +443,10 @@ isOneToOne: true
             [_ in never]: never
           }
           Functions: {
-            "add_to_cart":
+            "accept_order":
+{ Args: { "p_confirm": boolean,"p_order_id": string,"p_proposal"?: Json }; Returns: undefined
+                           },
+"add_to_cart":
 { Args: { "p_product_id": string,"p_quantity"?: number }; Returns: number
                            },
 "admin_count_pending_stores":
@@ -484,11 +487,26 @@ isOneToOne: true
 "admin_set_store_feature_active":
 { Args: { "p_active": boolean,"p_id": string }; Returns: undefined
                            },
+"agree_location":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
 "can_delete_media":
 { Args: { "p_bucket": string,"p_name": string }; Returns: boolean
                            },
 "can_write_media":
 { Args: { "p_bucket": string,"p_name": string }; Returns: boolean
+                           },
+"cancel_order_as_buyer":
+{ Args: { "p_order_id": string,"p_reason"?: string }; Returns: undefined
+                           },
+"cancel_order_as_seller":
+{ Args: { "p_order_id": string,"p_reason_code": Database["public"]['Enums']["seller_cancel_reason"],"p_reason_text"?: string }; Returns: undefined
+                           },
+"confirm_location":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
+"confirm_received":
+{ Args: { "p_order_id": string }; Returns: undefined
                            },
 "create_checkout":
 { Args: { "p_deliveries": Json,"p_request_id": string }; Returns: string
@@ -511,6 +529,11 @@ isOneToOne: true
 "get_my_store_decisions":
 { Args: Record<PropertyKey, never>; Returns: {
               "created_at": string,"decision": Database["public"]['Enums']["store_decision"],"message": string
+            }[]
+                           },
+"get_order_contacts":
+{ Args: { "p_order_id": string }; Returns: {
+              "first_name": string,"phone": string
             }[]
                            },
 "get_product":
@@ -536,11 +559,23 @@ isOneToOne: true
               "category_name": string,"category_slug": string,"description": string,"id": string,"logo_path": string,"name": string,"published_products_count": number,"rating_avg": number,"rating_count": number,"slug": string
             }[]
                            },
+"mark_delivered":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
+"mark_ready":
+{ Args: { "p_order_id": string }; Returns: undefined
+                           },
 "owns_approved_store":
 { Args: { "p_store_id": string }; Returns: boolean
                            },
 "owns_store":
 { Args: { "p_store_id": string }; Returns: boolean
+                           },
+"propose_location":
+{ Args: { "p_order_id": string,"p_proposal": Json }; Returns: undefined
+                           },
+"reject_order":
+{ Args: { "p_order_id": string,"p_reason"?: string }; Returns: undefined
                            },
 "remove_from_cart":
 { Args: { "p_product_id": string }; Returns: undefined
