@@ -8,8 +8,8 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 9 (pedidos do comprador: C10–C13, C11b, C11c, K06).
-- **Trabalho a meio:** nenhum.
+- **Tarefa seguinte:** Task 10 (pedidos do vendedor: V04, V04c, V07–V09, V08b, V09b, V09c), **em pausa por ordem do responsável (2026-11-30)** até nova instrução. Faltam as Tasks 10, 11 e 12 e a revisão final do branch.
+- **Trabalho a meio:** nenhum. O F3 parou depois da Task 9, por ordem do responsável. O branch `claude/serene-cannon-ahzxid` foi junto em `main` em 2026-11-30, com autorização do responsável, e a migração do F3 foi aplicada no Supabase remoto (ver «Online»). Online, o comprador já tem carrinho, checkout e pedidos; o vendedor ainda não vê os pedidos recebidos (Task 10), e o sino ainda não abre as notificações (Task 11).
 - **Branches:**
   - `main` tem F0, F1 e F2;
   - `claude/serene-cannon-ahzxid` tem a correção do «Quero vender» e o desenho do F3;
@@ -22,6 +22,7 @@
 - **Deploy:** o repositório `joaquimmulaza/paia` está ligado à Vercel por Git (2026-11-28). Cada push para `main` faz deploy de produção; os outros branches fazem deploys de pré-visualização.
 - **Variáveis na Vercel:** `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (a chave pública anon), em production e preview. Nenhuma chave secreta.
 - **`vercel.json`:** Vite, `npm run build`, `dist`, e rewrite de todas as rotas para `index.html` (SPA).
+- **F3 no remoto (2026-11-30, com autorização do responsável):** a migração `20261128100000_f3_pedidos.sql` foi aplicada numa só transação e a versão alinhada no histórico. A impressão (md5) das funções, políticas, permissões por tabela, coluna e função, colunas e CHECK de `public` e `private` é igual à local (`64a45fef…`), tirando o EXECUTE do `service_role` nas funções `public` (predefinição do Supabase). O job `paia-auto-complete` (`17 * * * *`, utilizador `postgres`) está ativo e `notifications` está na publicação `supabase_realtime`. Avisos de segurança: os esperados, mais «Leaked password protection» desligada (pertence ao painel de Auth; ver pontos adiados).
 - **Supabase remoto `paia` (`pkubomgkptdwlewgocqm`):** F0 e F1 aplicados em 2026-11-27, **sem o seed** (só as 8 categorias da migração). O catálogo online está vazio até F2.
   - O histórico remoto de migrações está alinhado com os ficheiros (`20261125000000_f0_base`, `20261126000000_f1_catalogo`), por isso `supabase db push` só aplica migrações novas.
   - Na aplicação houve uma correção de transporte (`f1_fix_unicode`): repôs os caracteres Unicode de `normalize_text` e `normalize_multiline`. O código das 23 funções, as políticas, os grants por coluna, as colunas e as categorias são iguais ao local (comparado por md5). Única diferença: o remoto dá também EXECUTE ao `service_role` nas funções `public` (predefinição do Supabase).
@@ -37,7 +38,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 a 8 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em pausa (Tasks 1 a 9 feitas; faltam 10 a 12) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -90,6 +91,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 6. Camada de dados no cliente | `e21cbb8` |
 | 7. Recuperação da palavra-passe (K01b, K01c) | `5cd04c4`, `5b61bc2` |
 | 8. Carrinho e checkout (C06–C09, C07b, S02) | `d6fc31d`, `348b4d0` |
+| 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -229,6 +231,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o produto escolhido por um visitante (C06) fica no sessionStorage durante 30 min e entra no carrinho depois de entrar ou de criar conta (a criação de conta respeita `?voltar=`) — custo: nenhum.
 - Ruling: um produto da própria loja reconhece-se pelo endereço da loja (os tipos do catálogo não trazem o id da loja); o contador do carrinho conta linhas — custo: nenhum.
 - Ruling: `list_my_orders` devolve também o local (bloco, sala, ponto de encontro), para o C09 o mostrar como no canvas — custo: nenhum.
+- Ruling: o comprador muda o local combinado só em «Aceite» («Mudar o local», que reabre a negociação); em «A aguardar» não há botão (pode cancelar e voltar a pedir) — custo: nenhum.
+- Ruling: o C12 diz «O vendedor…» em vez de «A vendedora…» do canvas, porque o PAIÁ não guarda o género — custo: nenhum.
+- Ruling: os avisos «Este pedido mudou» vivem numa região `role="status"` sempre presente e somem quando o pedido muda ou uma folha abre; o pedido concluído mostra os cinco passos feitos — custo: nenhum.
+- Ruling: `/pedidos` exige sessão; o `PlaceholderPage` do F0 foi apagado; `tests/setup.ts` tem por omissão uma resposta 0 para o contador de pedidos — custo: nenhum.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
@@ -255,6 +261,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - **Para o F4 ou o piloto:** sem limite de propostas de local por pedido; sem registo de quem pediu os contactos (um vendedor pode aceitar e cancelar para ver o telefone; vigiar os cancelamentos por loja em `order_events`); um lembrete aos vendedores com pedidos pendentes é decisão do responsável.
 - **Depois do `db push` autorizado:** confirmar `select jobname, username, schedule from cron.job` e `cron.job_run_details` do `paia-auto-complete`; e que `select count(*) from orders where status = 'delivered' and delivered_at < now() - interval '50 hours'` dá 0.
 
+- **Proteção de palavras-passe expostas (painel do Supabase, Auth):** o aviso do Supabase diz que está desligada; ligá-la (se o plano gratuito a tiver) antes do piloto aberto.
 - **Verificar no painel remoto do Supabase (só leitura, pelo responsável):** Authentication → «Secure password change» ligado, como no local; sem ele, uma sessão roubada muda a palavra-passe sem a atual.
 - **Pré-visualizações da Vercel:** um endereço que não esteja nas Redirect URLs do Supabase manda a ligação de recuperação para `/` com as chaves no endereço. Antes de usar pré-visualizações com contas reais, acrescentá-las às Redirect URLs ou limpar o fragmento em `/`.
 
@@ -286,6 +293,8 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 ## Decisões pendentes do responsável
 
 ### Pendente do responsável (F3)
+
+- **Textos novos da Task 9, que o canvas não tinha:** as frases de estado do pedido («O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.», «O vendedor aceitou o teu pedido. O local está combinado.», «O vendedor aceitou o teu pedido. Falta ele confirmar o local que propuseste.», «O pedido está pronto. O vendedor vai entregá-lo no local combinado.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente 2 dias depois da entrega.», «O pedido foi cancelado.»); «Local pedido» e «A tua proposta … À espera da confirmação do vendedor.»; os motivos do vendedor no C13 («Não apareceste na entrega.», «Desististe do pedido.»); as linhas do histórico além das do canvas («Propuseste outro local.», «Aceitaste o local.», «O vendedor confirmou o local.», «O vendedor marcou o pedido como pronto.», «O vendedor marcou o pedido como entregue.», «Confirmaste que recebeste o pedido.», «O pedido ficou concluído automaticamente.», …); «Enviado a dd/mm/aa, hh:mm» no C10; «Este pedido não existe ou não é teu.»; a descrição de «Mudar o local» («Combinado: [local] · [hora]. Se propuseres outro, o vendedor tem de aceitar antes de preparar a entrega.»).
 
 - **Textos novos da Task 8, que o canvas não tinha:** os singulares («1 produto mudou desde que o juntaste. Corrige-o para continuar.», «Pedido enviado», «Enviámos 1 pedido. O vendedor vai aceitar ou recusar. Recebes uma notificação quando responder.»); «[produto] já não está à venda.»; «Esgotado» e «Esgotou entretanto.» (à venda com stock 0); o carrinho vazio («Junta produtos das lojas da universidade e envia o pedido daqui.» com «Explorar produtos»); «Estes pedidos não existem ou não são teus.» (C09); a opção «A hora escolhida». O C06 diz «Depois de entrares, [produto] vai para o carrinho.», sem o artigo «a», porque o artigo depende do produto.
 
