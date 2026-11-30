@@ -101,6 +101,26 @@ describe('signUp', () => {
     await expect(signUp(student)).rejects.toThrow('Algo correu mal. Tenta outra vez.');
   });
 
+  it('email já registado com a confirmação ligada (utilizador sem identidades) dá erro', async () => {
+    // Com «Confirm email» ligado, o GoTrue não devolve erro para um email que já existe:
+    // devolve um utilizador falso com `identities: []` e sem sessão.
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).rejects.toThrow(
+      'Não foi possível criar a conta. Se já tens conta, entra.',
+    );
+  });
+
+  it('conta nova com a confirmação ligada (com identidade, sem sessão) não dá erro', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBeUndefined();
+  });
+
   it('erros de rede também dão mensagem genérica', async () => {
     auth.signUp.mockRejectedValue(new TypeError('fetch failed 127.0.0.1'));
     await expect(signUp(student)).rejects.toThrow('Algo correu mal. Tenta outra vez.');

@@ -54,10 +54,20 @@ export async function signUp(input: SignUpInput): Promise<void> {
       class_group: input.academic.classGroup,
     };
   }
-  await run(
-    () => supabase.auth.signUp({ email: input.email, password: input.password, options: { data } }),
-    translateSignUpError,
-  );
+  let result: Awaited<ReturnType<typeof supabase.auth.signUp>>;
+  try {
+    result = await supabase.auth.signUp({
+      email: input.email,
+      password: input.password,
+      options: { data },
+    });
+  } catch {
+    throw new Error(MESSAGES.generic);
+  }
+  if (result.error) throw new Error(translateSignUpError(result.error));
+  // Com a confirmação de email ligada (remoto), o GoTrue não dá erro para um email já registado:
+  // devolve um utilizador falso, sem identidades. Sem isto, o registo parecia ter corrido bem.
+  if (result.data?.user?.identities?.length === 0) throw new Error(MESSAGES.signUpFailed);
 }
 
 export async function signIn(input: SignInInput): Promise<void> {

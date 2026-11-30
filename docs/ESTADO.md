@@ -142,6 +142,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o React fica no 18.3; os componentes shadcn podem ser escritos à mão quando a CLI os não oferece para React 18.
 - Ruling: os testes e2e correm com `workers: 1` e repõem exatamente o estado do seed no fim — a instabilidade do e2e custaria cada `verify` seguinte.
 - Ruling: o `Button` tem `type="button"` por omissão — os formulários têm de passar `type="submit"`.
+- Ruling (2026-11-30, correção do registo): com a confirmação de email ligada (remoto), o GoTrue não dá erro para um email já registado e devolve um utilizador sem identidades; `signUp` trata `identities: []` como «Não foi possível criar a conta. Se já tens conta, entra.», a mesma mensagem que o local já dava (`user_already_exists`). Verificado no remoto (só leitura): não há contas duplicadas (10 utilizadores, 10 emails, 10 perfis). Os emails ficam em `auth.users` (Authentication → Users no painel), não em `public.profiles`, de propósito — custo: a mensagem revela que o email existe (enumeração já aceite, ver «Antes do piloto»).
 
 ### Base de dados
 
@@ -310,6 +311,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 ### Antes do piloto ou do lançamento público
 
 - Confirmação de email no registo e CAPTCHA (hoje a enumeração de emails no registo é aceite em desenvolvimento).
+- **Registo com a confirmação de email ligada (online):** a conta nova fica sem sessão, mas o K02 segue para `?voltar=` / `/perfil` como se já tivesse entrado e não diz «confirma o teu email». Falta desenhar esse estado no canvas antes de o construir.
 - Carregamento por rota (o bundle tem mais de 700 kB) e um índice de trigramas para a pesquisa, quando o catálogo crescer.
 - Logótipo recortado e transparente; ícones da PWA.
 - Análise da Lei 22/11 e textos legais (Termos, Política de privacidade).
