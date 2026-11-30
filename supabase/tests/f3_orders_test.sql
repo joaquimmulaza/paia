@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(318);
+select plan(324);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -1351,14 +1351,42 @@ select throws_ok($$ select public.mark_ready(pg_temp.o('pastc')) $$,
   'P0001', 'NOT_AUTHENTICATED', '(k) sem sessão dá NOT_AUTHENTICATED');
 reset role;
 
--- Loja suspensa: o vendedor não age (STORE_NOT_APPROVED); o comprador cancela.
+-- Loja suspensa: só recusa negócio novo (accept_order dá STORE_NOT_APPROVED);
+-- os pedidos em curso terminam. srej fica pending_seller; sacc é aceite
+-- antes da suspensão.
+select pg_temp.mk_order('srej', '30000000-0000-0000-0000-00000000000a', 1, pg_temp.prop('arrange'));
+select pg_temp.mk_order('sacc', '30000000-0000-0000-0000-00000000000a', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select public.accept_order(pg_temp.o('sacc'), true);
+reset role;
 update public.stores set status = 'suspended' where id = '3b000000-0000-0000-0000-000000000002';
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
 select throws_ok($$ select public.accept_order(pg_temp.o('arr'), false, pg_temp.prop('classroom', 'B', '1')) $$,
   'P0001', 'STORE_NOT_APPROVED', '(k) loja suspensa: accept_order dá STORE_NOT_APPROVED');
-select throws_ok($$ select public.mark_delivered(pg_temp.o('nego')) $$,
-  'P0001', 'STORE_NOT_APPROVED', '(k) loja suspensa: mark_delivered dá STORE_NOT_APPROVED');
+select lives_ok($$ select public.reject_order(pg_temp.o('srej')) $$,
+  '(k) loja suspensa: o vendedor ainda rejeita um pedido pendente');
+select lives_ok($$ select public.propose_location(pg_temp.o('sacc'), pg_temp.prop('classroom', 'Bloco B', '2')) $$,
+  '(k) loja suspensa: o vendedor ainda propõe outro local');
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select public.propose_location(pg_temp.o('sacc'), pg_temp.prop('classroom', 'Bloco C', '3'));
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select lives_ok($$ select public.confirm_location(pg_temp.o('sacc')) $$,
+  '(k) loja suspensa: o vendedor ainda confirma o local');
+select lives_ok($$ select public.mark_ready(pg_temp.o('sacc')) $$,
+  '(k) loja suspensa: mark_ready continua');
+select lives_ok($$ select public.cancel_order_as_seller(pg_temp.o('sacc'), 'buyer_gave_up') $$,
+  '(k) loja suspensa: o vendedor ainda cancela um pedido aceite');
+select lives_ok($$ select public.mark_delivered(pg_temp.o('nego')) $$,
+  '(k) loja suspensa: mark_delivered continua');
+reset role;
+select results_eq(
+  $$ select o.status from public.orders o where o.id in (pg_temp.o('srej'), pg_temp.o('sacc'), pg_temp.o('arr'), pg_temp.o('nego'))
+      order by o.status::text $$,
+  $$ values ('cancelled'::public.order_status), ('delivered'), ('pending_seller'), ('rejected') $$,
+  '(k) loja suspensa: os pedidos em curso terminam; o pendente arr não foi aceite');
+set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
 select lives_ok($$ select public.cancel_order_as_buyer(pg_temp.o('past')) $$,
   '(k) loja suspensa: o comprador cancela na mesma');
@@ -1386,7 +1414,7 @@ select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('arr')) $$
 select results_eq($$ select first_name, phone from public.get_order_contacts(pg_temp.o('pastc')) $$,
   $$ values ('Bruno'::text, '934567890'::text) $$, '(k) em accepted, o comprador vê o primeiro nome e o telefone do vendedor');
 select results_eq($$ select first_name, phone from public.get_order_contacts(pg_temp.o('nego')) $$,
-  $$ values ('Bruno'::text, '934567890'::text) $$, '(k) em ready_for_handover, também');
+  $$ values ('Bruno'::text, '934567890'::text) $$, '(k) em delivered (nego), também');
 select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('happy')) $$,
   'P0001', 'NOT_ALLOWED', '(k) em completed, os contactos já não aparecem');
 select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('rej')) $$,

@@ -1002,9 +1002,11 @@ grant execute on function public.create_checkout(uuid, jsonb) to authenticated;
 --    * As RPCs são invólucros finos, SECURITY DEFINER, executáveis só por
 --      authenticated. Começam por bloquear o pedido de quem chama: um
 --      pedido alheio (ou de outro papel: o vendedor numa RPC do comprador e
---      vice-versa) dá NOT_FOUND. As do vendedor exigem a loja approved
---      (STORE_NOT_APPROVED); as do comprador funcionam com a loja em
---      qualquer estado. Ordem dos erros: NOT_AUTHENTICATED, NOT_FOUND,
+--      vice-versa) dá NOT_FOUND. Uma loja que não está approved só recusa
+--      negócio novo: accept_order dá STORE_NOT_APPROVED; as outras RPCs do
+--      vendedor (rejeitar, propor e confirmar o local, pronto, entregue,
+--      cancelar) e as do comprador funcionam com a loja em qualquer estado,
+--      para os pedidos em curso terminarem (desenho técnico §8). Ordem dos erros: NOT_AUTHENTICATED, NOT_FOUND,
 --      STORE_NOT_APPROVED, a entrada (REASON_REQUIRED, INVALID_TEXT), o
 --      estado (INVALID_TRANSITION, LOCATION_LOCKED, LOCATION_NOT_AGREED) e
 --      o local (INVALID_DELIVERY, INVALID_TIME).
@@ -1171,7 +1173,8 @@ $$;
 revoke execute on function private.lock_buyer_order(uuid) from public, anon, authenticated;
 
 -- O pedido de uma loja do vendedor autenticado, bloqueado. Alheio ou
--- inexistente: NOT_FOUND; loja que não está approved: STORE_NOT_APPROVED.
+-- inexistente: NOT_FOUND. Não olha para o estado da loja (só accept_order
+-- exige approved).
 create function private.lock_seller_order(p_order_id uuid)
 returns public.orders
 language plpgsql
@@ -1188,9 +1191,6 @@ begin
      for update;
   if not found then
     raise exception using errcode = 'P0001', message = 'NOT_FOUND';
-  end if;
-  if (select s.status from public.stores s where s.id = v_order.store_id) <> 'approved' then
-    raise exception using errcode = 'P0001', message = 'STORE_NOT_APPROVED';
   end if;
   return v_order;
 end;
@@ -1285,7 +1285,8 @@ revoke execute on function private.record_agreement(uuid, public.order_party) fr
 -- recusado em arrange (INVALID_DELIVERY) e com a hora já passada
 -- (INVALID_TIME). p_confirm false: contrapõe p_proposal (seller_counter),
 -- obrigatória e nunca arrange (INVALID_DELIVERY). p_confirm nulo:
--- INVALID_DELIVERY. Já aceite: nada (idempotente).
+-- INVALID_DELIVERY. Já aceite: nada (idempotente). Negócio novo: exige a
+-- loja approved (STORE_NOT_APPROVED).
 create function public.accept_order(p_order_id uuid, p_confirm boolean, p_proposal jsonb default null)
 returns void
 language plpgsql
@@ -1297,6 +1298,9 @@ declare
   v_details public.order_delivery_details;
   v_p jsonb;
 begin
+  if (select s.status from public.stores s where s.id = v_order.store_id) <> 'approved' then
+    raise exception using errcode = 'P0001', message = 'STORE_NOT_APPROVED';
+  end if;
   if v_order.status = 'accepted' then
     return;
   end if;
