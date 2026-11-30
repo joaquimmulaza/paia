@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 3 (checkout).
+- **Tarefa seguinte:** Task 4 (ciclo do pedido, acordo de local, contactos e conclusão automática).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 e 2 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 a 3 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -84,6 +84,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | Tarefa | Commits |
 | --- | --- |
 | 2. Esquema dos pedidos, carrinho e RLS | `56e9b4b`, `c3c4090` |
+| 3. Checkout | `1cb5648`, `1091ee2` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -189,6 +190,13 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: `get_my_cart` não mostra preço, stock nem foto de um produto indisponível (só o nome e a loja) — custo: nenhum.
 - Ruling: no máximo 50 linhas por carrinho (`CART_FULL`) — custo: um carrinho muito grande tem de ser dividido.
 - Ruling: o código do pedido usa o alfabeto `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (o intervalo `[A-HJ-NP-Z2-9]` do plano deixava passar o L) — custo: nenhum.
+- Ruling: `create_checkout` recusa um `p_request_id` nulo com `INVALID_DELIVERY`; `expected_total_kz` tem de ser um inteiro > 0 (senão `INVALID_DELIVERY`) — custo: trocar o código.
+- Ruling: `preferred_at` tem de vir em ISO 8601 com fuso explícito (`Z` ou `±hh:mm`); o cliente envia `toISOString()`; um fuso fora do intervalo dá `INVALID_TIME` — custo: nenhum.
+- Ruling: o `detail` de `PRICE_CHANGED` é o produto da loja com o `updated_at` mais recente (o servidor só recebe o total por loja); o cliente relê o carrinho e marca as linhas que mudaram — custo: se o responsável quiser o produto exato, `p_deliveries` passa a levar os preços por produto.
+- Ruling: a primeira proposta de local fica sem mensagem; as observações ficam em `order_delivery_details.notes` — custo: nenhum.
+- Ruling: `buyer_display_name` é a primeira palavra mais a inicial maiúscula da segunda e um ponto («Ana de Sousa» → «Ana D.») — custo: nenhum.
+- Ruling: os checkouts da mesma conta correm em série (trinco consultivo por comprador); os produtos são bloqueados por ordem de id antes das linhas do carrinho (sem bloqueio mútuo com quem apaga um produto); uma lista de entregas maior do que as lojas do carrinho é recusada logo — custo: nenhum.
+- Ruling: o servidor não dá folga ao «Quando?» (a hora tem de ser ≥ agora); o cliente oferece horas com folga e, em `INVALID_TIME`, volta a mostrar as opções — custo: um erro raro se o envio demorar.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
@@ -205,6 +213,11 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A cache de mutações não é limpa quando o utilizador muda (necessário quando houver mutações do utilizador).
 - O carregamento de fotografias (políticas de escrita do Storage, `browser-image-compression`) tem de estar pronto antes do lançamento público.
 - A ligação entre `kind` e `*_option_id` nos dados académicos não é imposta; não há histórico de quem deu o papel de administrador.
+
+### Do F3, para decidir
+
+- **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.
+- **Deteção no piloto:** não há métricas nem alertas. Antes do piloto, guardar uma consulta no Logs Explorer do Supabase para `PRICE_CHANGED`, `OUT_OF_STOCK`, `INVALID_TIME` e `CART_EMPTY`, e ver a quota do Realtime (200 ligações).
 
 ### Do F2, para mais tarde
 
