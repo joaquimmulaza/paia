@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(423);
+select plan(428);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -1972,6 +1972,38 @@ select throws_ok($$ select public.mark_notifications_read(null) $$,
 reset role;
 select is((select count(*)::int from public.notifications where user_id = '30000000-0000-0000-0000-000000000010'
              and read_at is null), 9, '(l) nenhuma notificação da vendedora foi marcada');
+
+-- (l.9) Correções da revisão: cursor desc da loja, pedido sem itens e o
+-- limite de ids em mark_notifications_read.
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select set_eq(
+  $$ select id from public.list_store_orders('active', null, null, 2)
+     union all
+     select n.id from public.list_store_orders('active',
+       (select created_at from public.list_store_orders('active', null, null, 2) offset 1 limit 1),
+       (select id from public.list_store_orders('active', null, null, 2) offset 1 limit 1), 2) n $$,
+  $$ select id from t_ord where name in ('l_counter', 'l_agreed', 'l_deliv') $$,
+  '(l) o cursor de active (desc) percorre os 3 em 2 páginas, sem repetir');
+select is((select count(*)::int from public.list_store_orders('active',
+       (select created_at from public.list_store_orders('active', null, null, 2) offset 1 limit 1),
+       (select id from public.list_store_orders('active', null, null, 2) offset 1 limit 1), 2)), 1,
+  '(l) a segunda página de active tem só 1 pedido');
+select throws_ok(
+  $$ select public.mark_notifications_read(array(select gen_random_uuid() from generate_series(1, 201))) $$,
+  'P0001', 'INVALID_INPUT', '(l) mais de 200 ids dá INVALID_INPUT');
+select is(public.mark_notifications_read(array(select gen_random_uuid() from generate_series(1, 200))), 0,
+  '(l) 200 ids são aceites');
+reset role;
+delete from public.order_items where order_id = pg_temp.o('l_agreed');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select results_eq(
+  $$ select first_item_name, first_item_quantity, item_count from public.list_store_orders('active')
+      where id = pg_temp.o('l_agreed') $$,
+  $$ values (null::text, null::integer, 0) $$,
+  '(l) um pedido sem itens não desaparece da lista da loja');
+reset role;
 
 select * from finish();
 rollback;

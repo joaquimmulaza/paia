@@ -1723,7 +1723,9 @@ select cron.schedule('paia-auto-complete', '17 * * * *', 'select private.auto_co
 --      está aceite (seller_counter), ou o pedido foi entregue e falta
 --      confirmar a receção.
 --    * item_count é o número de linhas (produtos diferentes) do pedido; o
---      «primeiro item» e a lista de itens ordenam por nome e id.
+--      «primeiro item» e a lista de itens ordenam por nome e id. Um pedido
+--      sem itens (não acontece pelo checkout) aparece na mesma, com o
+--      primeiro item nulo.
 --    * get_my_order / get_store_order: o pedido por código (6 caracteres,
 --      sem espaços nas pontas, maiúsculas ou minúsculas). Alheio, inexistente
 --      ou mal formado: NOT_FOUND. As propostas vêm por id (a última é a de
@@ -1768,7 +1770,7 @@ create function private.check_list_args(
   p_filter text, p_for_store boolean, p_cursor_at timestamptz, p_cursor_id uuid)
 returns public.order_status[]
 language plpgsql
-immutable
+stable
 set search_path = ''
 as $$
 declare
@@ -1992,9 +1994,9 @@ begin
              o.total_kz, d.mode, d.preferred_at, o.created_at
         from public.orders o
         join public.order_delivery_details d on d.order_id = o.id
-        cross join lateral (
+        left join lateral (
           select i.product_name, i.quantity from public.order_items i
-           where i.order_id = o.id order by i.product_name, i.id limit 1) fi
+           where i.order_id = o.id order by i.product_name, i.id limit 1) fi on true
        where o.store_id = v_store
          and o.status = any (v_statuses)
          and (p_cursor_at is null or (o.created_at, o.id) > (p_cursor_at, p_cursor_id))
@@ -2007,9 +2009,9 @@ begin
              o.total_kz, d.mode, d.preferred_at, o.created_at
         from public.orders o
         join public.order_delivery_details d on d.order_id = o.id
-        cross join lateral (
+        left join lateral (
           select i.product_name, i.quantity from public.order_items i
-           where i.order_id = o.id order by i.product_name, i.id limit 1) fi
+           where i.order_id = o.id order by i.product_name, i.id limit 1) fi on true
        where o.store_id = v_store
          and o.status = any (v_statuses)
          and (p_cursor_at is null or (o.created_at, o.id) < (p_cursor_at, p_cursor_id))
@@ -2054,7 +2056,8 @@ grant execute on function public.count_store_orders() to authenticated;
 --      read_at is null).
 --    * mark_notifications_read(p_ids): marca como lidas as do próprio que
 --      ainda não estavam; nulo marca todas. Ids alheios ou que não existem
---      são ignorados. Devolve quantas marcou.
+--      são ignorados. Mais de 200 ids dá INVALID_INPUT. Devolve quantas
+--      marcou.
 --    * admin_decide_store (F2) é recriada igual, mais a notificação
 --      store_approved ou store_rejected ao dono, na mesma transação. O
 --      ALREADY_DECIDED sai antes e não notifica.
@@ -2126,6 +2129,9 @@ declare
   v_uid uuid := private.require_user();
   v_rows integer;
 begin
+  if cardinality(p_ids) > 200 then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
   update public.notifications n
      set read_at = now()
    where n.user_id = v_uid
