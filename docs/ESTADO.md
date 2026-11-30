@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28, com execução por subagentes.
-- **Tarefa seguinte:** Task 4 (ciclo do pedido, acordo de local, contactos e conclusão automática).
+- **Tarefa seguinte:** Task 5 (leituras dos pedidos e notificações).
 - **Trabalho a meio:** nenhum.
 - **Branches:**
   - `main` tem F0, F1 e F2;
@@ -37,7 +37,7 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em curso (Tasks 1 a 3 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F3 · Pedidos         | Em curso (Tasks 1 a 4 feitas) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
 | F4 · Confiança       | Por planear    | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
@@ -85,6 +85,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | --- | --- |
 | 2. Esquema dos pedidos, carrinho e RLS | `56e9b4b`, `c3c4090` |
 | 3. Checkout | `1cb5648`, `1091ee2` |
+| 4. Ciclo do pedido, acordo de local, contactos e conclusão automática | `79969f4`, `59344a2`, `6ef4f31` |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -197,6 +198,16 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: `buyer_display_name` é a primeira palavra mais a inicial maiúscula da segunda e um ponto («Ana de Sousa» → «Ana D.») — custo: nenhum.
 - Ruling: os checkouts da mesma conta correm em série (trinco consultivo por comprador); os produtos são bloqueados por ordem de id antes das linhas do carrinho (sem bloqueio mútuo com quem apaga um produto); uma lista de entregas maior do que as lojas do carrinho é recusada logo — custo: nenhum.
 - Ruling: o servidor não dá folga ao «Quando?» (a hora tem de ser ≥ agora); o cliente oferece horas com folga e, em `INVALID_TIME`, volta a mostrar as opções — custo: um erro raro se o envio demorar.
+- Ruling: com a loja não aprovada (suspensa), só `accept_order` é recusado (`STORE_NOT_APPROVED`); rejeitar, propor e confirmar o local, pronto, entregue e cancelar na entrega continuam (o §8 diz «os pedidos em curso continuam») — custo: nenhum.
+- Ruling: quem confirma um local envia o id da proposta que viu (`p_expected_proposal_id` em `accept_order` ao confirmar, `agree_location` e `confirm_location`); se não for a última, `STALE_PROPOSAL` e nada muda — custo: um argumento a mais; protege contra ecrãs desatualizados.
+- Ruling: «a última proposta» é a de maior id (gravadas em série com o pedido bloqueado) — custo: nenhum.
+- Ruling: o vendedor nunca propõe «Combinar com o vendedor» e esse modo nunca fica combinado; a proposta usa o mesmo JSON do checkout (`message` em vez de `notes`); «igual à última» compara local, hora e mensagem — custo: nenhum.
+- Ruling: aceitar grava dois eventos (`accepted` e o do local) e uma notificação (`order_accepted`); a contraproposta ao aceitar grava-se sempre — custo: nenhum.
+- Ruling: repetir uma transição para o estado atual não faz nada (também quando a outra parte já cancelou: o motivo do segundo é descartado e o cliente relê o pedido) — custo: um «feito» que foi da outra parte.
+- Ruling: o código do motivo do vendedor é texto; desconhecido, vazio ou nulo dá `REASON_REQUIRED`; motivos acima de 280 caracteres dão `INVALID_TEXT` — custo: nenhum.
+- Ruling: a reposição do stock fica no máximo de 9999 — custo: unidades acima de 9999 perdem-se.
+- Ruling: `get_order_contacts` não exige a loja aprovada (as partes podem precisar de se contactar) e devolve o primeiro nome e o telefone — custo: nenhum.
+- Ruling: a conclusão automática corre de hora a hora (`17 * * * *`, job `paia-auto-complete`), isola cada pedido (um erro deixa um aviso e fica para a hora seguinte) e usa `for update skip locked` — custo: um pedido bloqueado espera uma hora.
 - Ruling: `playwright.config.ts` aceita `PW_CHROMIUM_PATH` para usar um Chromium já instalado (sessões na nuvem com outra versão do Playwright); sem a variável nada muda — custo: nenhum.
 
 ## Pontos adiados
@@ -218,6 +229,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 
 - **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.
 - **Deteção no piloto:** não há métricas nem alertas. Antes do piloto, guardar uma consulta no Logs Explorer do Supabase para `PRICE_CHANGED`, `OUT_OF_STOCK`, `INVALID_TIME` e `CART_EMPTY`, e ver a quota do Realtime (200 ligações).
+
+- **Administração e pedidos presos (para o F4):** não há forma de a administração cancelar um pedido abandonado ou de uma loja suspensa; até ao F4, faz-se à mão em SQL, respeitando as CHECK e repondo o stock. O F4 deve trazer `admin_cancel_order`.
+- **Para o F4 ou o piloto:** sem limite de propostas de local por pedido; sem registo de quem pediu os contactos (um vendedor pode aceitar e cancelar para ver o telefone; vigiar os cancelamentos por loja em `order_events`); um lembrete aos vendedores com pedidos pendentes é decisão do responsável.
+- **Depois do `db push` autorizado:** confirmar `select jobname, username, schedule from cron.job` e `cron.job_run_details` do `paia-auto-complete`; e que `select count(*) from orders where status = 'delivered' and delivered_at < now() - interval '50 hours'` dá 0.
 
 ### Do F2, para mais tarde
 
