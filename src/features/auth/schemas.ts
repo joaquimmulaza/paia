@@ -101,3 +101,13 @@ export const signInSchema = z.object({
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;
+
+/** K01b: pedir a ligação de recuperação. */
+export const forgotPasswordSchema = z.object({ email });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+/** K01c: palavra-passe nova (mesmas regras do K02). */
+export const resetPasswordSchema = z.object({
+  password: signUpBase.shape.password,
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

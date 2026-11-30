@@ -70,6 +70,8 @@ export const MESSAGES = {
     name
       ? `O preço de ${name} mudou. Revê o total e envia outra vez.`
       : 'Um preço mudou. Revê o total e envia outra vez.',
+  /** Limite de emails de recuperação do GoTrue (K01b). */
+  resetRateLimited: 'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
   rateLimited: 'Fizeste muitos pedidos na última hora. Espera um pouco e tenta outra vez.',
   ownStore: 'Não podes comprar na tua própria loja.',
   invalidQuantity: 'Escolhe entre 1 e 99.',
@@ -101,12 +103,15 @@ const AUTH_BY_CODE: Record<string, string> = {
   weak_password: MESSAGES.weakPassword,
   // Entrada que o GoTrue recusa (por exemplo, palavra-passe longa demais): sem detalhe técnico.
   validation_failed: MESSAGES.generic,
+  over_email_send_rate_limit: MESSAGES.resetRateLimited,
+  over_request_rate_limit: MESSAGES.resetRateLimited,
 };
 
 const AUTH_BY_MESSAGE: Record<string, string> = {
   'Invalid login credentials': MESSAGES.invalidCredentials,
   'User already registered': MESSAGES.signUpFailed,
   'Email not confirmed': MESSAGES.emailNotConfirmed,
+  'email rate limit exceeded': MESSAGES.resetRateLimited,
   'Database error saving new user': MESSAGES.signUpDataRejected,
 };
 

@@ -17,6 +17,7 @@ export interface MyProfile {
 interface AuthLikeError {
   message?: string;
   code?: string;
+  status?: number;
 }
 
 /** O GoTrue pode devolver a mensagem do trigger tal e qual; se for um código conhecido, traduz-se como erro da base de dados. */
@@ -67,6 +68,49 @@ export async function signIn(input: SignInInput): Promise<void> {
 
 export async function signOut(scope: 'local' | 'global'): Promise<void> {
   await run(() => supabase.auth.signOut({ scope }));
+}
+
+const RESET_RATE_LIMIT_CODES = new Set(['over_email_send_rate_limit', 'over_request_rate_limit']);
+
+/**
+ * Pede o email de recuperação. Resolve sempre da mesma maneira, exista ou não a conta (sem enumeração):
+ * só o limite do GoTrue e as falhas de rede/servidor viram erro.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  let error: AuthLikeError | null;
+  try {
+    ({ error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/recuperar`,
+    }));
+  } catch {
+    throw new Error(MESSAGES.generic);
+  }
+  if (!error) return;
+  const limited =
+    (error.code !== undefined && RESET_RATE_LIMIT_CODES.has(error.code)) ||
+    error.message === 'email rate limit exceeded';
+  if (limited) throw new Error(translateAuthError(error));
+  if (!error.status || error.status >= 500) throw new Error(MESSAGES.generic);
+}
+
+/** Abre a sessão de recuperação com os tokens do fragmento da ligação. Nunca repete os tokens num erro. */
+export async function startRecoverySession(accessToken: string, refreshToken: string) {
+  await run(() =>
+    supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken }),
+  );
+}
+
+export async function hasSession(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session !== null;
+  } catch {
+    return false;
+  }
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  await run(() => supabase.auth.updateUser({ password }));
 }
 
 /** Lança `Error` (não encontrado) se a função não devolver linha; nunca devolve null. */

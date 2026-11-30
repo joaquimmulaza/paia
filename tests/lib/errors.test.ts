@@ -145,3 +145,11 @@ describe('códigos do carrinho e dos pedidos (X03)', () => {
     expect(translateDbError('STORE_NOT_APPROVED')).toBe('Esta loja não está aprovada.');
   });
 });
+
+describe('translateAuthError: limite de emails de recuperação', () => {
+  it('traduz over_email_send_rate_limit e a mensagem do GoTrue', () => {
+    const msg = 'Pediste muitas ligações. Espera um minuto e tenta outra vez.';
+    expect(translateAuthError({ code: 'over_email_send_rate_limit' })).toBe(msg);
+    expect(translateAuthError({ message: 'email rate limit exceeded' })).toBe(msg);
+  });
+});

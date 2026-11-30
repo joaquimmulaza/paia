@@ -2,7 +2,9 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-do
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
 import { FeaturesPage } from '@/features/admin/FeaturesPage';
 import { RequireAdmin } from '@/features/admin/RequireAdmin';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ProfilePage } from '@/features/auth/ProfilePage';
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { SignUpPage } from '@/features/auth/SignUpPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
@@ -38,6 +40,16 @@ export const routes: RouteObject[] = [
       </RequireGuest>
     ),
   },
+  {
+    path: '/esqueci',
+    element: (
+      <RequireGuest>
+        <ForgotPasswordPage />
+      </RequireGuest>
+    ),
+  },
+  // Aberta: a ligação do email traz os tokens no fragmento e a página abre a sessão sozinha.
+  { path: '/recuperar', element: <ResetPasswordPage /> },
   {
     path: '/criar-conta',
     element: (

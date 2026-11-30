@@ -1,12 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { auth, rpc } = vi.hoisted(() => ({
-  auth: { signUp: vi.fn(), signInWithPassword: vi.fn(), signOut: vi.fn() },
+  auth: {
+    signUp: vi.fn(),
+    signInWithPassword: vi.fn(),
+    signOut: vi.fn(),
+    resetPasswordForEmail: vi.fn(),
+    setSession: vi.fn(),
+    getSession: vi.fn(),
+    updateUser: vi.fn(),
+  },
   rpc: vi.fn(),
 }));
 vi.mock('@/lib/supabase', () => ({ supabase: { auth, rpc } }));
 
-import { getMyProfile, signIn, signOut, signUp } from '@/features/auth/api';
+import {
+  getMyProfile,
+  hasSession,
+  requestPasswordReset,
+  signIn,
+  signOut,
+  signUp,
+  startRecoverySession,
+  updatePassword,
+} from '@/features/auth/api';
 import type { SignUpInput } from '@/features/auth/schemas';
 
 const student: SignUpInput = {
@@ -178,5 +195,66 @@ describe('getMyProfile', () => {
     await expect(getMyProfile()).rejects.toThrow('Não tens permissão para fazer isto.');
     rpc.mockResolvedValue({ data: null, error: { message: 'relation x does not exist' } });
     await expect(getMyProfile()).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+  });
+});
+
+describe('recuperação da palavra-passe', () => {
+  it('requestPasswordReset pede a ligação com o redirectTo para /recuperar', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+    await requestPasswordReset('maria@example.com');
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('maria@example.com', {
+      redirectTo: `${window.location.origin}/recuperar`,
+    });
+  });
+
+  it('requestPasswordReset engole «utilizador inexistente» (sem enumeração de contas)', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      error: { code: 'user_not_found', message: 'User not found', status: 400 },
+    });
+    await expect(requestPasswordReset('ninguem@example.com')).resolves.toBeUndefined();
+  });
+
+  it('requestPasswordReset mostra o limite do GoTrue em PT-AO', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      error: { code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
+    });
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('requestPasswordReset: falha de rede vira a mensagem genérica', async () => {
+    auth.resetPasswordForEmail.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(requestPasswordReset('maria@example.com')).rejects.toThrow(
+      'Algo correu mal. Tenta outra vez.',
+    );
+  });
+
+  it('startRecoverySession chama setSession com os dois tokens', async () => {
+    auth.setSession.mockResolvedValue({ error: null });
+    await startRecoverySession('AAA', 'RRR');
+    expect(auth.setSession).toHaveBeenCalledWith({ access_token: 'AAA', refresh_token: 'RRR' });
+  });
+
+  it('startRecoverySession falha se o GoTrue recusar os tokens, sem os repetir na mensagem', async () => {
+    auth.setSession.mockResolvedValue({ error: { message: 'invalid JWT AAA' } });
+    await expect(startRecoverySession('AAA', 'RRR')).rejects.toThrow(
+      expect.not.objectContaining({ message: expect.stringContaining('AAA') }),
+    );
+  });
+
+  it('hasSession diz se há sessão', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: { user: {} } }, error: null });
+    expect(await hasSession()).toBe(true);
+    auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    expect(await hasSession()).toBe(false);
+  });
+
+  it('updatePassword chama updateUser e traduz weak_password', async () => {
+    auth.updateUser.mockResolvedValue({ error: null });
+    await updatePassword('nova-palavra-1');
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'nova-palavra-1' });
+    auth.updateUser.mockResolvedValue({ error: { code: 'weak_password', message: 'x' } });
+    await expect(updatePassword('abc')).rejects.toThrow();
   });
 });
