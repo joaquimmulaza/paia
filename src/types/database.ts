@@ -508,6 +508,17 @@ isOneToOne: true
 "confirm_received":
 { Args: { "p_order_id": string }; Returns: undefined
                            },
+"count_my_orders_needing_action":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"count_store_orders":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "active_count": number,"new_count": number,"stale_new_count": number
+            }[]
+                           },
+"count_unread_notifications":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "create_checkout":
 { Args: { "p_deliveries": Json,"p_request_id": string }; Returns: string
                            },
@@ -515,6 +526,9 @@ isOneToOne: true
 { Args: Record<PropertyKey, never>; Returns: {
               "added_at": string,"available": boolean,"main_image_path": string,"product_id": string,"product_name": string,"quantity": number,"stock": number,"store_id": string,"store_name": string,"store_slug": string,"unit_price_kz": number
             }[]
+                           },
+"get_my_order":
+{ Args: { "p_code": string }; Returns: Json
                            },
 "get_my_profile":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -546,12 +560,30 @@ isOneToOne: true
               "category_name": string,"category_slug": string,"description": string,"id": string,"logo_path": string,"name": string,"product_categories": Json,"published_products_count": number,"rating_avg": number,"rating_count": number,"slug": string
             }[]
                            },
+"get_store_order":
+{ Args: { "p_code": string }; Returns: Json
+                           },
 "is_listed_product":
 { Args: { "p_id": string }; Returns: boolean
                            },
 "list_featured_stores":
 { Args: Record<PropertyKey, never>; Returns: {
               "category_name": string,"category_slug": string,"description": string,"id": string,"logo_path": string,"name": string,"published_products_count": number,"rating_avg": number,"rating_count": number,"slug": string,"source": Database["public"]['Enums']["feature_source"]
+            }[]
+                           },
+"list_my_notifications":
+{ Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_limit"?: number }; Returns: {
+              "buyer_display_name": string,"created_at": string,"for_seller": boolean,"id": string,"order_code": string,"order_id": string,"read_at": string,"store_id": string,"store_name": string,"store_slug": string,"type": Database["public"]['Enums']["notification_type"]
+            }[]
+                           },
+"list_my_orders":
+{ Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_filter": string,"p_limit"?: number }; Returns: {
+              "agreement_status": Database["public"]['Enums']["agreement_status"],"checkout_group_id": string,"code": string,"created_at": string,"id": string,"item_count": number,"mode": Database["public"]['Enums']["delivery_mode"],"needs_action": boolean,"status": Database["public"]['Enums']["order_status"],"store_name": string,"store_slug": string,"total_kz": number
+            }[]
+                           },
+"list_store_orders":
+{ Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_filter": string,"p_limit"?: number }; Returns: {
+              "agreement_status": Database["public"]['Enums']["agreement_status"],"buyer_display_name": string,"code": string,"created_at": string,"first_item_name": string,"first_item_quantity": number,"id": string,"item_count": number,"mode": Database["public"]['Enums']["delivery_mode"],"preferred_at": string,"status": Database["public"]['Enums']["order_status"],"total_kz": number
             }[]
                            },
 "list_stores":
@@ -561,6 +593,9 @@ isOneToOne: true
                            },
 "mark_delivered":
 { Args: { "p_order_id": string }; Returns: undefined
+                           },
+"mark_notifications_read":
+{ Args: { "p_ids"?: (string)[] }; Returns: number
                            },
 "mark_ready":
 { Args: { "p_order_id": string }; Returns: undefined

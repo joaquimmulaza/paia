@@ -3,7 +3,7 @@
 -- das tabelas novas, o Realtime das notificações e a proteção dos produtos
 -- com pedidos. Tarefa 3: o checkout (secção j). Tarefa 4: o ciclo do
 -- pedido, o acordo de local, os contactos e a conclusão automática (secção
--- k). As tarefas seguintes acrescentam secções a este ficheiro.
+-- k). Tarefa 5: as leituras dos pedidos e as notificações (secção l).
 -- Corre com `npm run db:test` (supabase test db), só contra a base local.
 -- Tudo corre numa transação que termina em rollback: nada fica gravado.
 -- O estado é preparado como postgres; cada bloco troca de papel com
@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(349);
+select plan(423);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -1562,6 +1562,416 @@ select results_eq(
   $$ select schedule, command, database from cron.job where jobname = 'paia-auto-complete' $$,
   $$ values ('17 * * * *'::text, 'select private.auto_complete_delivered_orders()'::text, 'postgres'::text) $$,
   '(k) o job paia-auto-complete corre de hora a hora (minuto 17)');
+
+-- ===========================================================================
+-- (l) Leituras dos pedidos e notificações (Task 5)
+--   * Vendedora: Eva (3...10, «Eva Lopes», 945678901), loja «Sumos da Eva»
+--     (03, approved), produto c1 «Sumo», 300 Kz, stock 50.
+--   * Compradores: Lia (3...0d, «Lia Mendes», 956789012) e Tomás (3...0e).
+--   * Candidaturas pendentes: «Loja Um» (04, dono 3...11) e «Loja Dois»
+--     (05, dono 3...12). 3...09 é admin.
+--   * Pedidos da Lia na loja 03: l_new (pendente, criado há 3 horas),
+--     l_new2 (pendente), l_counter (aceite com contraproposta), l_agreed
+--     (aceite com o local confirmado), l_deliv (entregue) e l_done
+--     (rejeitado). Do Tomás: t1, t2 e t3 (pendentes).
+-- ===========================================================================
+select pg_temp.signup('30000000-0000-0000-0000-000000000010', 'f3.eva.lopes@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-000000000011', 'f3.dono1@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-000000000012', 'f3.dono2@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-00000000000d', 'f3.lia@exemplo.test', 'student');
+select pg_temp.signup('30000000-0000-0000-0000-00000000000e', 'f3.tomas@exemplo.test', 'student');
+update public.profiles set full_name = 'Lia Mendes', phone = '956789012' where id = '30000000-0000-0000-0000-00000000000d';
+update public.profiles set full_name = 'Eva Lopes', phone = '945678901' where id = '30000000-0000-0000-0000-000000000010';
+insert into public.admin_users (user_id) values ('30000000-0000-0000-0000-000000000009') on conflict do nothing;
+
+insert into public.stores (id, owner_id, name, slug, description, category_id, logo_path, status, submitted_at, decided_at, decided_by)
+values
+  ('3b000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000010', 'Sumos da Eva', 'sumos-da-eva',
+   'Sumos', (select id from public.categories where slug = 'doces'), 'stores/z/logo.webp', 'approved', now(), now(),
+   '30000000-0000-0000-0000-000000000009'),
+  ('3b000000-0000-0000-0000-000000000004', '30000000-0000-0000-0000-000000000011', 'Loja Um', 'loja-um',
+   'Coisas', (select id from public.categories where slug = 'doces'), 'stores/u/logo.webp', 'pending_approval',
+   now(), null, null),
+  ('3b000000-0000-0000-0000-000000000005', '30000000-0000-0000-0000-000000000012', 'Loja Dois', 'loja-dois',
+   'Coisas', (select id from public.categories where slug = 'doces'), 'stores/v/logo.webp', 'pending_approval',
+   now(), null, null);
+
+insert into public.products (id, store_id, category_id, name, price_kz, stock, is_published)
+values ('3a000000-0000-0000-0000-0000000000c1', '3b000000-0000-0000-0000-000000000003',
+        (select id from public.categories where slug = 'doces'), 'Sumo', 300, 50, true);
+
+-- Um pedido de p_qty «Sumo» na loja da Eva, como pg_temp.mk_order.
+create function pg_temp.mk_eva(p_name text, p_buyer uuid, p_qty integer, p_delivery jsonb)
+returns void
+language plpgsql
+as $$
+declare
+  v_group uuid;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_buyer, 'role', 'authenticated')::text, true);
+  perform public.add_to_cart('3a000000-0000-0000-0000-0000000000c1', p_qty);
+  v_group := public.create_checkout(gen_random_uuid(), jsonb_build_array(p_delivery || jsonb_build_object(
+    'store_id', '3b000000-0000-0000-0000-000000000003', 'expected_total_kz', 300 * p_qty)));
+  update public.checkout_groups set created_at = now() - interval '2 hours' where id = v_group;
+  insert into t_ord select p_name, o.id from public.orders o where o.checkout_group_id = v_group;
+  perform set_config('request.jwt.claims', '{}', true);
+end;
+$$;
+
+-- O código de um pedido pelo nome.
+create function pg_temp.code(p_name text)
+returns text
+language sql
+stable
+security definer
+as $$
+  select o.code::text from public.orders o where o.id = (select id from t_ord where name = p_name);
+$$;
+grant execute on function pg_temp.code(text) to authenticated;
+
+-- Não há nenhuma das chaves proibidas em nenhum nível do jsonb.
+create function pg_temp.has_key(p jsonb, p_keys text[])
+returns boolean
+language sql
+immutable
+as $$
+  select exists (
+    select 1 from jsonb_path_query(p, 'strict $.**') v
+     where jsonb_typeof(v) = 'object' and v ?| p_keys);
+$$;
+grant execute on function pg_temp.has_key(jsonb, text[]) to authenticated;
+
+-- As propostas de um pedido, por id.
+create function pg_temp.props(p_name text)
+returns setof public.delivery_proposals
+language sql
+stable
+security definer
+as $$
+  select * from public.delivery_proposals p where p.order_id = (select id from t_ord where name = p_name) order by p.id;
+$$;
+grant execute on function pg_temp.props(text) to authenticated;
+
+select pg_temp.mk_eva('l_new', '30000000-0000-0000-0000-00000000000d', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_eva('l_new2', '30000000-0000-0000-0000-00000000000d', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_eva('l_counter', '30000000-0000-0000-0000-00000000000d', 2,
+  pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_eva('l_agreed', '30000000-0000-0000-0000-00000000000d', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_eva('l_deliv', '30000000-0000-0000-0000-00000000000d', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_eva('l_done', '30000000-0000-0000-0000-00000000000d', 1, pg_temp.prop('arrange'));
+select pg_temp.mk_eva('t1', '30000000-0000-0000-0000-00000000000e', 1, pg_temp.prop('arrange'));
+select pg_temp.mk_eva('t2', '30000000-0000-0000-0000-00000000000e', 1, pg_temp.prop('arrange'));
+select pg_temp.mk_eva('t3', '30000000-0000-0000-0000-00000000000e', 1, pg_temp.prop('arrange'));
+update public.orders set created_at = now() - interval '3 hours' where id = pg_temp.o('l_new');
+
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select public.accept_order(pg_temp.o('l_counter'), false,
+  pg_temp.prop('meeting_point', p_meeting_point => 'Biblioteca', p_message => 'Estou lá às 10'));
+select public.accept_order(pg_temp.o('l_agreed'), true, null, pg_temp.lp('l_agreed'));
+select public.accept_order(pg_temp.o('l_deliv'), true, null, pg_temp.lp('l_deliv'));
+select public.mark_ready(pg_temp.o('l_deliv'));
+select public.mark_delivered(pg_temp.o('l_deliv'));
+select public.reject_order(pg_temp.o('l_done'), 'Acabou');
+reset role;
+
+-- (l.1) Grants: as leituras novas só para authenticated.
+select is(
+  (select count(*)::int from unnest(array[
+     'public.list_my_orders(text, timestamptz, uuid, integer)', 'public.get_my_order(text)',
+     'public.get_store_order(text)', 'public.list_store_orders(text, timestamptz, uuid, integer)',
+     'public.count_store_orders()', 'public.count_my_orders_needing_action()',
+     'public.list_my_notifications(timestamptz, uuid, integer)', 'public.count_unread_notifications()',
+     'public.mark_notifications_read(uuid[])']) f
+    where has_function_privilege('anon', f, 'execute')), 0,
+  '(l) anon não executa nenhuma das leituras novas');
+select is(
+  (select count(*)::int from unnest(array[
+     'public.list_my_orders(text, timestamptz, uuid, integer)', 'public.get_my_order(text)',
+     'public.get_store_order(text)', 'public.list_store_orders(text, timestamptz, uuid, integer)',
+     'public.count_store_orders()', 'public.count_my_orders_needing_action()',
+     'public.list_my_notifications(timestamptz, uuid, integer)', 'public.count_unread_notifications()',
+     'public.mark_notifications_read(uuid[])']) f
+    where has_function_privilege('authenticated', f, 'execute')), 9,
+  '(l) authenticated executa as 9 leituras novas');
+select ok(has_function_privilege('authenticated',
+  'public.admin_decide_store(uuid, public.store_decision, text, jsonb, timestamptz)', 'execute')
+  and not has_function_privilege('anon',
+  'public.admin_decide_store(uuid, public.store_decision, text, jsonb, timestamptz)', 'execute'),
+  '(l) admin_decide_store mantém os grants do F2');
+
+-- (l.2) list_my_orders
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000d');
+select set_eq($$ select id from public.list_my_orders('active') $$,
+  $$ select id from t_ord where name in ('l_new', 'l_new2', 'l_counter', 'l_agreed', 'l_deliv') $$,
+  '(l) list_my_orders(active) traz só os pedidos ativos da Lia (nenhum do Tomás)');
+select set_eq($$ select id from public.list_my_orders('active') where needs_action $$,
+  $$ select id from t_ord where name in ('l_counter', 'l_deliv') $$,
+  '(l) needs_action é verdadeiro em seller_counter e em delivered, e só aí');
+select set_eq($$ select id from public.list_my_orders('done') $$,
+  $$ select id from t_ord where name = 'l_done' $$, '(l) list_my_orders(done) traz o rejeitado');
+select results_eq(
+  $$ select code, checkout_group_id is not null, status, agreement_status, store_name, store_slug, item_count,
+            total_kz, mode, needs_action
+       from public.list_my_orders('active') where id = pg_temp.o('l_counter') $$,
+  $$ values (pg_temp.code('l_counter'), true, 'accepted'::public.order_status,
+             'seller_counter'::public.agreement_status, 'Sumos da Eva'::text, 'sumos-da-eva'::text, 1, 600,
+             'meeting_point'::public.delivery_mode, true) $$,
+  '(l) a linha do pedido com contraproposta tem o código, a loja, o total e o local atual');
+select is((select id from public.list_my_orders('active') offset 4 limit 1), pg_temp.o('l_new'),
+  '(l) ordena por created_at desc: o mais antigo fica no fim');
+select is((select count(*)::int from public.list_my_orders('active', null, null, 0)), 1,
+  '(l) p_limit 0 fica em 1');
+select throws_ok($$ select * from public.list_my_orders('todos') $$,
+  'P0001', 'INVALID_FILTER', '(l) um filtro desconhecido dá INVALID_FILTER');
+select throws_ok($$ select * from public.list_my_orders(null) $$,
+  'P0001', 'INVALID_FILTER', '(l) o filtro nulo dá INVALID_FILTER');
+select throws_ok($$ select * from public.list_my_orders('active', now(), null) $$,
+  'P0001', 'INVALID_CURSOR', '(l) o cursor só com a data dá INVALID_CURSOR');
+select is(public.count_my_orders_needing_action(), 2, '(l) a Lia tem 2 pedidos à espera dela');
+
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000e');
+delete from t_ret;
+insert into t_ret select 1 from public.list_my_orders('active', null, null, 2);
+select is((select count(*)::int from t_ret), 2, '(l) a primeira página do Tomás tem 2 pedidos');
+select set_eq(
+  $$ select id from public.list_my_orders('active', null, null, 2)
+     union all
+     select n.id from public.list_my_orders('active',
+       (select created_at from public.list_my_orders('active', null, null, 2) offset 1 limit 1),
+       (select id from public.list_my_orders('active', null, null, 2) offset 1 limit 1), 2) n $$,
+  $$ select id from t_ord where name in ('t1', 't2', 't3') $$,
+  '(l) a segunda página traz o terceiro pedido, sem repetir (os 3 têm a mesma created_at)');
+select is((select count(*)::int from public.list_my_orders('active',
+       (select created_at from public.list_my_orders('active', null, null, 2) offset 1 limit 1),
+       (select id from public.list_my_orders('active', null, null, 2) offset 1 limit 1), 2)), 1,
+  '(l) a segunda página tem só 1 pedido');
+select is(public.count_my_orders_needing_action(), 0, '(l) o Tomás não tem pedidos à espera dele');
+select pg_temp.as_user(null);
+select throws_ok($$ select * from public.list_my_orders('active') $$,
+  'P0001', 'NOT_AUTHENTICATED', '(l) sem sessão, list_my_orders dá NOT_AUTHENTICATED');
+reset role;
+
+-- (l.3) get_my_order
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000d');
+select results_eq(
+  $$ select j ->> 'id', j ->> 'code', j ->> 'status', j ->> 'agreement_status', j -> 'store',
+            j ->> 'buyer_display_name', (j ->> 'total_kz')::int, j ? 'checkout_group_id',
+            (j ->> 'last_proposal_id')::bigint, j -> 'delivery' ->> 'mode', j -> 'delivery' ->> 'meeting_point'
+       from public.get_my_order(pg_temp.code('l_counter')) j $$,
+  $$ values (pg_temp.o('l_counter')::text, pg_temp.code('l_counter'), 'accepted'::text, 'seller_counter'::text,
+             '{"name": "Sumos da Eva", "slug": "sumos-da-eva"}'::jsonb, 'Lia M.'::text, 600, true,
+             pg_temp.lp('l_counter'), 'meeting_point'::text, 'Biblioteca'::text) $$,
+  '(l) get_my_order traz o pedido, a loja, o grupo, a última proposta e o local atual');
+select results_eq(
+  $$ select (p ->> 'id')::bigint, p ->> 'by_role', p ->> 'mode', p ->> 'message'
+       from public.get_my_order(pg_temp.code('l_counter')) j, jsonb_array_elements(j -> 'proposals') p $$,
+  $$ select id, by_role::text, mode::text, message from pg_temp.props('l_counter') $$,
+  '(l) as propostas vêm por id, com o id, o autor, a modalidade e a mensagem');
+select is(
+  (select jsonb_agg(e ->> 'type') from public.get_my_order(pg_temp.code('l_deliv')) j,
+          jsonb_array_elements(j -> 'events') e),
+  '["created", "accepted", "location_agreed", "ready", "delivered"]'::jsonb,
+  '(l) os eventos vêm por ordem');
+select is(
+  (select jsonb_agg(i - 'product_id') from public.get_my_order(pg_temp.code('l_counter')) j,
+          jsonb_array_elements(j -> 'items') i),
+  '[{"product_name": "Sumo", "unit_price_kz": 300, "quantity": 2}]'::jsonb, '(l) os itens com o nome, o preço e a quantidade');
+select ok((select j ->> 'accepted_at' is not null and j ->> 'delivered_at' is not null and j ? 'completed_by'
+             from public.get_my_order(pg_temp.code('l_deliv')) j),
+  '(l) as datas do ciclo vêm no pedido');
+select is((select j ->> 'rejected_reason' from public.get_my_order(pg_temp.code('l_done')) j), 'Acabou',
+  '(l) o motivo da rejeição vem no pedido');
+select is((select j ->> 'code' from public.get_my_order(lower(pg_temp.code('l_counter'))) j), pg_temp.code('l_counter'),
+  '(l) o código em minúsculas encontra o pedido');
+select ok(not (select pg_temp.has_key(j, array['buyer_id', 'owner_id', 'phone', 'store_id', 'actor_id'])
+                 from public.get_my_order(pg_temp.code('l_counter')) j),
+  '(l) get_my_order não tem buyer_id, owner_id, phone, store_id nem actor_id');
+select ok(position('945678901' in (select j::text from public.get_my_order(pg_temp.code('l_deliv')) j)) = 0
+  and position('30000000-0000-0000-0000-000000000010' in (select j::text from public.get_my_order(pg_temp.code('l_deliv')) j)) = 0,
+  '(l) get_my_order não tem o telefone nem o id da vendedora');
+select throws_ok(format($$ select public.get_my_order(%L) $$, pg_temp.code('t1')),
+  'P0001', 'NOT_FOUND', '(l) get_my_order de um pedido de outro comprador dá NOT_FOUND');
+select throws_ok($$ select public.get_my_order('ZZZZZZ') $$, 'P0001', 'NOT_FOUND', '(l) um código que não existe dá NOT_FOUND');
+select throws_ok(format($$ select public.get_my_order(%L) $$, pg_temp.code('l_counter') || 'X'),
+  'P0001', 'NOT_FOUND', '(l) um código com 7 caracteres dá NOT_FOUND (não é cortado)');
+select throws_ok($$ select public.get_my_order(null) $$, 'P0001', 'NOT_FOUND', '(l) o código nulo dá NOT_FOUND');
+select throws_ok(format($$ select public.get_store_order(%L) $$, pg_temp.code('l_counter')),
+  'P0001', 'NOT_FOUND', '(l) a compradora não lê o pedido pelo lado da loja');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select throws_ok(format($$ select public.get_my_order(%L) $$, pg_temp.code('l_counter')),
+  'P0001', 'NOT_FOUND', '(l) a vendedora não lê o pedido pelo lado do comprador');
+
+-- (l.4) get_store_order
+select results_eq(
+  $$ select j ->> 'id', j ->> 'buyer_display_name', j ? 'checkout_group_id', (j ->> 'last_proposal_id')::bigint,
+            jsonb_array_length(j -> 'proposals'), j -> 'delivery' ->> 'meeting_point'
+       from public.get_store_order(pg_temp.code('l_counter')) j $$,
+  $$ values (pg_temp.o('l_counter')::text, 'Lia M.'::text, false, pg_temp.lp('l_counter'), 2, 'Biblioteca'::text) $$,
+  '(l) get_store_order traz o pedido com buyer_display_name e a última proposta, sem o grupo');
+select ok(not (select pg_temp.has_key(j, array['buyer_id', 'owner_id', 'phone', 'checkout_group_id', 'actor_id',
+                                               'full_name', 'email'])
+                 from public.get_store_order(pg_temp.code('l_deliv')) j),
+  '(l) get_store_order não tem phone, buyer_id nem outro dado do comprador em nenhum nível');
+select ok(position('956789012' in (select j::text from public.get_store_order(pg_temp.code('l_deliv')) j)) = 0
+  and position('30000000-0000-0000-0000-00000000000d' in (select j::text from public.get_store_order(pg_temp.code('l_deliv')) j)) = 0
+  and position('Mendes' in (select j::text from public.get_store_order(pg_temp.code('l_deliv')) j)) = 0,
+  '(l) get_store_order não tem o telefone, o id nem o apelido da compradora');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select throws_ok(format($$ select public.get_store_order(%L) $$, pg_temp.code('l_counter')),
+  'P0001', 'NOT_FOUND', '(l) outro vendedor não lê o pedido: NOT_FOUND');
+
+-- (l.5) list_store_orders e count_store_orders
+select is((select count(*)::int from public.list_store_orders('new') where id in (select id from t_ord where name like 'l\_%' or name like 't_')),
+  0, '(l) o Bruno não vê os pedidos da loja da Eva');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select set_eq($$ select id from public.list_store_orders('new') $$,
+  $$ select id from t_ord where name in ('l_new', 'l_new2', 't1', 't2', 't3') $$,
+  '(l) list_store_orders(new) traz os 5 pendentes da loja');
+select is((select id from public.list_store_orders('new') limit 1), pg_temp.o('l_new'),
+  '(l) new ordena por created_at asc: o mais antigo primeiro');
+select set_eq($$ select id from public.list_store_orders('active') $$,
+  $$ select id from t_ord where name in ('l_counter', 'l_agreed', 'l_deliv') $$,
+  '(l) list_store_orders(active) traz os aceites, prontos e entregues');
+select set_eq($$ select id from public.list_store_orders('done') $$,
+  $$ select id from t_ord where name = 'l_done' $$, '(l) list_store_orders(done) traz o rejeitado');
+select results_eq(
+  $$ select code, status, agreement_status, buyer_display_name, first_item_name, first_item_quantity, item_count,
+            total_kz, mode, preferred_at
+       from public.list_store_orders('active') where id = pg_temp.o('l_counter') $$,
+  $$ values (pg_temp.code('l_counter'), 'accepted'::public.order_status, 'seller_counter'::public.agreement_status,
+             'Lia M.'::text, 'Sumo'::text, 2, 1, 600, 'meeting_point'::public.delivery_mode, null::timestamptz) $$,
+  '(l) a linha da loja tem o comprador (só o nome curto), o primeiro item, o total e o local');
+select set_eq(
+  $$ select id from public.list_store_orders('new', null, null, 2)
+     union all
+     select n.id from public.list_store_orders('new',
+       (select created_at from public.list_store_orders('new', null, null, 2) offset 1 limit 1),
+       (select id from public.list_store_orders('new', null, null, 2) offset 1 limit 1), 2) n
+     union all
+     select n.id from public.list_store_orders('new',
+       (select created_at from public.list_store_orders('new', null, null, 4) offset 3 limit 1),
+       (select id from public.list_store_orders('new', null, null, 4) offset 3 limit 1), 2) n $$,
+  $$ select id from t_ord where name in ('l_new', 'l_new2', 't1', 't2', 't3') $$,
+  '(l) o cursor de new (asc) percorre os 5 em 3 páginas, sem repetir');
+select throws_ok($$ select * from public.list_store_orders('pending') $$,
+  'P0001', 'INVALID_FILTER', '(l) um filtro desconhecido da loja dá INVALID_FILTER');
+select throws_ok($$ select * from public.list_store_orders('new', null, gen_random_uuid()) $$,
+  'P0001', 'INVALID_CURSOR', '(l) o cursor só com o id dá INVALID_CURSOR');
+select results_eq($$ select new_count, active_count, stale_new_count from public.count_store_orders() $$,
+  $$ values (5, 3, 1) $$, '(l) count_store_orders: 5 novos, 3 ativos e 1 novo há mais de 2 horas');
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from public.list_store_orders('new')), 0, '(l) sem loja, list_store_orders vem vazia');
+select results_eq($$ select new_count, active_count, stale_new_count from public.count_store_orders() $$,
+  $$ values (0, 0, 0) $$, '(l) sem loja, count_store_orders dá zeros');
+reset role;
+select ok(pg_get_function_result('public.list_store_orders(text, timestamptz, uuid, integer)'::regprocedure)
+          !~ '(buyer_id|phone|owner_id)', '(l) list_store_orders não tem colunas buyer_id, phone nem owner_id');
+select ok(pg_get_function_result('public.list_my_notifications(timestamptz, uuid, integer)'::regprocedure)
+          !~ '(buyer_id|phone|owner_id|user_id)', '(l) list_my_notifications não tem colunas de ids de pessoas');
+
+-- (l.6) admin_decide_store cria as notificações da loja
+create temp table t_sub as
+  select id, submitted_at from public.stores where id in ('3b000000-0000-0000-0000-000000000004', '3b000000-0000-0000-0000-000000000005');
+grant select on t_sub to authenticated;
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000009');
+select is(public.admin_decide_store('3b000000-0000-0000-0000-000000000004', 'approved', null, '{}',
+  (select submitted_at from t_sub where id = '3b000000-0000-0000-0000-000000000004')),
+  'approved'::public.store_status, '(l) o admin aprova a «Loja Um»');
+select is(public.admin_decide_store('3b000000-0000-0000-0000-000000000005', 'rejected', 'Faltam fotos', '{}',
+  (select submitted_at from t_sub where id = '3b000000-0000-0000-0000-000000000005')),
+  'rejected'::public.store_status, '(l) o admin recusa a «Loja Dois»');
+select throws_ok($$ select public.admin_decide_store('3b000000-0000-0000-0000-000000000004', 'rejected', 'Não', '{}',
+  (select submitted_at from t_sub where id = '3b000000-0000-0000-0000-000000000004')) $$,
+  'P0001', 'ALREADY_DECIDED', '(l) decidir outra vez continua a dar ALREADY_DECIDED');
+reset role;
+select results_eq(
+  $$ select user_id, type, store_id, order_id from public.notifications
+      where store_id in ('3b000000-0000-0000-0000-000000000004', '3b000000-0000-0000-0000-000000000005')
+      order by type $$,
+  $$ values ('30000000-0000-0000-0000-000000000011'::uuid, 'store_approved'::public.notification_type,
+             '3b000000-0000-0000-0000-000000000004'::uuid, null::uuid),
+            ('30000000-0000-0000-0000-000000000012'::uuid, 'store_rejected'::public.notification_type,
+             '3b000000-0000-0000-0000-000000000005'::uuid, null::uuid) $$,
+  '(l) aprovar e recusar criam store_approved e store_rejected para o dono (o ALREADY_DECIDED não cria nada)');
+
+-- (l.7) list_my_notifications
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000011');
+select results_eq(
+  $$ select type, order_id, order_code, store_id, store_name, store_slug, for_seller, buyer_display_name, read_at
+       from public.list_my_notifications() $$,
+  $$ values ('store_approved'::public.notification_type, null::uuid, null::text,
+             '3b000000-0000-0000-0000-000000000004'::uuid, 'Loja Um'::text, 'loja-um'::text, false, null::text,
+             null::timestamptz) $$,
+  '(l) a notificação da loja traz a loja, sem pedido nem comprador');
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000d');
+select results_eq(
+  $$ select order_code, store_id, store_name, store_slug, for_seller, buyer_display_name
+       from public.list_my_notifications() where order_id = pg_temp.o('l_deliv') and type = 'order_delivered' $$,
+  $$ values (pg_temp.code('l_deliv'), null::uuid, 'Sumos da Eva'::text, 'sumos-da-eva'::text, false, 'Lia M.'::text) $$,
+  '(l) a notificação de pedido da compradora traz o código e a loja, com for_seller falso');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select results_eq(
+  $$ select order_code, store_name, for_seller, buyer_display_name
+       from public.list_my_notifications() where order_id = pg_temp.o('l_new') and type = 'order_new' $$,
+  $$ values (pg_temp.code('l_new'), 'Sumos da Eva'::text, true, 'Lia M.'::text) $$,
+  '(l) a notificação de um pedido novo da vendedora tem for_seller e o nome curto da compradora');
+select is((select count(*)::int from public.list_my_notifications(null, null, 50)), 9,
+  '(l) a vendedora vê as 9 notificações dela (order_new) e nenhuma da compradora');
+select set_eq(
+  $$ select id from public.list_my_notifications(null, null, 4)
+     union all
+     select n.id from public.list_my_notifications(
+       (select created_at from public.list_my_notifications(null, null, 4) offset 3 limit 1),
+       (select id from public.list_my_notifications(null, null, 4) offset 3 limit 1), 4) n
+     union all
+     select n.id from public.list_my_notifications(
+       (select created_at from public.list_my_notifications(null, null, 8) offset 7 limit 1),
+       (select id from public.list_my_notifications(null, null, 8) offset 7 limit 1), 4) n $$,
+  $$ select id from public.list_my_notifications(null, null, 50) $$,
+  '(l) o cursor das notificações percorre as 9 em 3 páginas, sem repetir');
+select throws_ok($$ select * from public.list_my_notifications(now(), null) $$,
+  'P0001', 'INVALID_CURSOR', '(l) o cursor das notificações só com a data dá INVALID_CURSOR');
+reset role;
+
+-- (l.8) count_unread_notifications e mark_notifications_read
+create temp table t_n as
+  select user_id, count(*)::int as n from public.notifications where read_at is null group by user_id;
+grant select on t_n to authenticated;
+create temp table t_nid as
+  select (select id from public.notifications where user_id = '30000000-0000-0000-0000-00000000000d' order by id limit 1) as lia,
+         (select id from public.notifications where user_id = '30000000-0000-0000-0000-000000000010' order by id limit 1) as eva;
+grant select on t_nid to authenticated;
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000d');
+select ok((select n from t_n where user_id = '30000000-0000-0000-0000-00000000000d') >= 3,
+  '(l) a compradora tem várias notificações por ler');
+select is(public.count_unread_notifications(), (select n from t_n where user_id = '30000000-0000-0000-0000-00000000000d'),
+  '(l) count_unread_notifications conta as não lidas da própria');
+select is(public.mark_notifications_read(array[(select eva from t_nid)]), 0,
+  '(l) marcar uma notificação de outra pessoa não toca em nada');
+select is(public.mark_notifications_read(array[(select lia from t_nid)]), 1, '(l) marcar uma pelo id marca 1');
+select is(public.mark_notifications_read(array[(select lia from t_nid)]), 0, '(l) marcar outra vez a mesma não conta');
+select is(public.count_unread_notifications(), (select n - 1 from t_n where user_id = '30000000-0000-0000-0000-00000000000d'),
+  '(l) fica menos uma por ler');
+select ok((select read_at is not null from public.list_my_notifications(null, null, 50) where id = (select lia from t_nid)),
+  '(l) a notificação marcada tem read_at');
+select is(public.mark_notifications_read('{}'), 0, '(l) uma lista vazia não marca nada');
+select is(public.mark_notifications_read(null), (select n - 1 from t_n where user_id = '30000000-0000-0000-0000-00000000000d'),
+  '(l) mark_notifications_read(null) marca as restantes e devolve quantas');
+select is(public.count_unread_notifications(), 0, '(l) depois, count_unread_notifications dá 0');
+select pg_temp.as_user('30000000-0000-0000-0000-000000000010');
+select is(public.count_unread_notifications(), 9, '(l) as da vendedora continuam por ler');
+select pg_temp.as_user(null);
+select throws_ok($$ select public.mark_notifications_read(null) $$,
+  'P0001', 'NOT_AUTHENTICATED', '(l) sem sessão, mark_notifications_read dá NOT_AUTHENTICATED');
+reset role;
+select is((select count(*)::int from public.notifications where user_id = '30000000-0000-0000-0000-000000000010'
+             and read_at is null), 9, '(l) nenhuma notificação da vendedora foi marcada');
 
 select * from finish();
 rollback;

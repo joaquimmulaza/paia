@@ -11,7 +11,8 @@
 --   3. Checkout (Task 3)
 --   4. Ciclo do pedido e acordo de local (Task 4)
 --   5. Contactos e conclusão automática (Task 4)
---   (a Task 5 acrescenta as secções seguintes no fim do ficheiro)
+--   6. Leituras dos pedidos (Task 5)
+--   7. Notificações e admin_decide_store (Task 5)
 
 -- ---------------------------------------------------------------------------
 -- 1. Tipos e tabelas.
@@ -1696,3 +1697,534 @@ revoke execute on function private.auto_complete_delivered_orders() from public,
 
 create extension if not exists pg_cron;
 select cron.schedule('paia-auto-complete', '17 * * * *', 'select private.auto_complete_delivered_orders()');
+
+-- ---------------------------------------------------------------------------
+-- 6. Leituras dos pedidos (Task 5).
+--    * Todas SECURITY DEFINER (o cliente não lê orders nem as tabelas
+--      filhas), search_path vazio, stable, executáveis só por authenticated.
+--      Começam por private.require_user() (NOT_AUTHENTICATED) e filtram
+--      sempre por quem chama: o comprador por orders.buyer_id = auth.uid(),
+--      o vendedor pela loja com stores.owner_id = auth.uid() (uma loja por
+--      conta). A loja não precisa de estar approved: com a loja suspensa os
+--      pedidos em curso continuam (Ruling 35).
+--    * Nunca devolvem buyer_id, owner_id, telefones nem o nome completo. Do
+--      comprador, o vendedor vê só buyer_display_name («Marta S.»); os
+--      contactos só por get_order_contacts (secção 5).
+--    * Listas: cursor (created_at, id) com as duas partes ou nenhuma
+--      (INVALID_CURSOR); p_limit fica entre 1 e 50 (20 por omissão), como
+--      no F1 e no F2. Um filtro desconhecido ou nulo dá INVALID_FILTER.
+--      Ordem: (created_at, id) desc; o filtro new da loja ordena asc (os
+--      mais antigos primeiro) e a página seguinte é > cursor.
+--    * Uma só consulta por lista: a loja, os detalhes da entrega e o número
+--      de itens vêm por join e subconsultas limitadas pelos índices (sem
+--      N+1 no cliente). Índices: orders (buyer_id, created_at desc, id desc)
+--      e orders (store_id, status, created_at desc, id desc).
+--    * needs_action (comprador): o vendedor contrapôs o local e o pedido
+--      está aceite (seller_counter), ou o pedido foi entregue e falta
+--      confirmar a receção.
+--    * item_count é o número de linhas (produtos diferentes) do pedido; o
+--      «primeiro item» e a lista de itens ordenam por nome e id.
+--    * get_my_order / get_store_order: o pedido por código (6 caracteres,
+--      sem espaços nas pontas, maiúsculas ou minúsculas). Alheio, inexistente
+--      ou mal formado: NOT_FOUND. As propostas vêm por id (a última é a de
+--      maior id, Ruling 38) com o id, que o cliente envia em
+--      p_expected_proposal_id; last_proposal_id repete-o no topo. Os
+--      eventos vêm por (created_at, id), só com o tipo, o papel e a data.
+--      checkout_group_id só no lado do comprador.
+-- ---------------------------------------------------------------------------
+
+-- O código pedido, normalizado; nulo se não tem a forma de um código.
+create function private.normalize_order_code(p_code text)
+returns char(6)
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when upper(btrim(p_code)) ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$'
+              then upper(btrim(p_code))::char(6) end;
+$$;
+revoke execute on function private.normalize_order_code(text) from public, anon, authenticated;
+
+-- Os estados de cada filtro (nulo se o filtro não existe).
+create function private.order_filter_statuses(p_filter text, p_for_store boolean)
+returns public.order_status[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_filter = 'active' and not p_for_store
+      then array['pending_seller', 'accepted', 'ready_for_handover', 'delivered']::public.order_status[]
+    when p_filter = 'active' and p_for_store
+      then array['accepted', 'ready_for_handover', 'delivered']::public.order_status[]
+    when p_filter = 'new' and p_for_store then array['pending_seller']::public.order_status[]
+    when p_filter = 'done' then array['completed', 'rejected', 'cancelled']::public.order_status[]
+  end;
+$$;
+revoke execute on function private.order_filter_statuses(text, boolean) from public, anon, authenticated;
+
+-- Validação comum às listas: o filtro e o cursor.
+create function private.check_list_args(
+  p_filter text, p_for_store boolean, p_cursor_at timestamptz, p_cursor_id uuid)
+returns public.order_status[]
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_statuses public.order_status[] := private.order_filter_statuses(p_filter, p_for_store);
+begin
+  if v_statuses is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  if (p_cursor_at is null) <> (p_cursor_id is null) then
+    raise exception using errcode = 'P0001', message = 'INVALID_CURSOR';
+  end if;
+  return v_statuses;
+end;
+$$;
+revoke execute on function private.check_list_args(text, boolean, timestamptz, uuid) from public, anon, authenticated;
+
+-- O pedido em jsonb, para get_my_order (p_for_buyer) e get_store_order.
+create function private.order_json(p_order_id uuid, p_for_buyer boolean)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', o.id,
+    'code', o.code::text,
+    'status', o.status,
+    'agreement_status', d.agreement_status,
+    'store', jsonb_build_object('name', s.name, 'slug', s.slug),
+    'buyer_display_name', o.buyer_display_name,
+    'total_kz', o.total_kz,
+    'created_at', o.created_at,
+    'accepted_at', o.accepted_at,
+    'ready_at', o.ready_at,
+    'delivered_at', o.delivered_at,
+    'completed_at', o.completed_at,
+    'cancelled_at', o.cancelled_at,
+    'completed_by', o.completed_by,
+    'cancelled_by', o.cancelled_by,
+    'cancel_reason_code', o.cancel_reason_code,
+    'cancel_reason_text', o.cancel_reason_text,
+    'rejected_reason', o.rejected_reason,
+    'last_proposal_id', (select max(p.id) from public.delivery_proposals p where p.order_id = o.id),
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'product_id', i.product_id, 'product_name', i.product_name,
+               'unit_price_kz', i.unit_price_kz, 'quantity', i.quantity) order by i.product_name, i.id)
+        from public.order_items i where i.order_id = o.id), '[]'::jsonb),
+    'delivery', jsonb_build_object(
+      'mode', d.mode, 'building', d.building, 'room', d.room, 'meeting_point', d.meeting_point,
+      'preferred_at', d.preferred_at, 'notes', d.notes, 'agreed_at', d.agreed_at),
+    'proposals', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', p.id, 'by_role', p.by_role, 'mode', p.mode, 'building', p.building, 'room', p.room,
+               'meeting_point', p.meeting_point, 'time_at', p.time_at, 'message', p.message,
+               'created_at', p.created_at) order by p.id)
+        from public.delivery_proposals p where p.order_id = o.id), '[]'::jsonb),
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object('type', e.type, 'actor_role', e.actor_role, 'created_at', e.created_at)
+                       order by e.created_at, e.id)
+        from public.order_events e where e.order_id = o.id), '[]'::jsonb)
+  ) || case when p_for_buyer then jsonb_build_object('checkout_group_id', o.checkout_group_id) else '{}'::jsonb end
+    from public.orders o
+    join public.stores s on s.id = o.store_id
+    join public.order_delivery_details d on d.order_id = o.id
+   where o.id = p_order_id;
+$$;
+revoke execute on function private.order_json(uuid, boolean) from public, anon, authenticated;
+
+-- Os pedidos do comprador autenticado: active ou done.
+create function public.list_my_orders(
+  p_filter text, p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (
+  id uuid,
+  code text,
+  checkout_group_id uuid,
+  status public.order_status,
+  agreement_status public.agreement_status,
+  store_name text,
+  store_slug text,
+  item_count integer,
+  total_kz integer,
+  mode public.delivery_mode,
+  created_at timestamptz,
+  needs_action boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_statuses public.order_status[] := private.check_list_args(p_filter, false, p_cursor_at, p_cursor_id);
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+begin
+  return query
+    select o.id, o.code::text, o.checkout_group_id, o.status, d.agreement_status, s.name, s.slug,
+           (select count(*)::integer from public.order_items i where i.order_id = o.id),
+           o.total_kz, d.mode, o.created_at,
+           (o.status = 'delivered' or (o.status = 'accepted' and d.agreement_status = 'seller_counter'))
+      from public.orders o
+      join public.stores s on s.id = o.store_id
+      join public.order_delivery_details d on d.order_id = o.id
+     where o.buyer_id = v_uid
+       and o.status = any (v_statuses)
+       and (p_cursor_at is null or (o.created_at, o.id) < (p_cursor_at, p_cursor_id))
+     order by o.created_at desc, o.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.list_my_orders(text, timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_my_orders(text, timestamptz, uuid, integer) to authenticated;
+
+-- Quantos pedidos do comprador autenticado esperam por ele (needs_action).
+create function public.count_my_orders_needing_action()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer
+    from public.orders o
+    join public.order_delivery_details d on d.order_id = o.id
+   where o.buyer_id = (select private.require_user())
+     and (o.status = 'delivered' or (o.status = 'accepted' and d.agreement_status = 'seller_counter'));
+$$;
+revoke execute on function public.count_my_orders_needing_action() from public, anon, authenticated;
+grant execute on function public.count_my_orders_needing_action() to authenticated;
+
+-- Um pedido do comprador autenticado, pelo código.
+create function public.get_my_order(p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_id uuid;
+begin
+  select o.id into v_id
+    from public.orders o
+   where o.code = private.normalize_order_code(p_code) and o.buyer_id = v_uid;
+  if v_id is null then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  return private.order_json(v_id, true);
+end;
+$$;
+revoke execute on function public.get_my_order(text) from public, anon, authenticated;
+grant execute on function public.get_my_order(text) to authenticated;
+
+-- Um pedido da loja do vendedor autenticado, pelo código.
+create function public.get_store_order(p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_id uuid;
+begin
+  select o.id into v_id
+    from public.orders o
+    join public.stores s on s.id = o.store_id
+   where o.code = private.normalize_order_code(p_code) and s.owner_id = v_uid;
+  if v_id is null then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  return private.order_json(v_id, false);
+end;
+$$;
+revoke execute on function public.get_store_order(text) from public, anon, authenticated;
+grant execute on function public.get_store_order(text) to authenticated;
+
+-- Os pedidos da loja do vendedor autenticado: new, active ou done. Sem loja,
+-- a lista vem vazia.
+create function public.list_store_orders(
+  p_filter text, p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (
+  id uuid,
+  code text,
+  status public.order_status,
+  agreement_status public.agreement_status,
+  buyer_display_name text,
+  first_item_name text,
+  first_item_quantity integer,
+  item_count integer,
+  total_kz integer,
+  mode public.delivery_mode,
+  preferred_at timestamptz,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_statuses public.order_status[] := private.check_list_args(p_filter, true, p_cursor_at, p_cursor_id);
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+  v_store uuid := (select s.id from public.stores s where s.owner_id = v_uid);
+begin
+  if v_store is null then
+    return;
+  end if;
+  -- Duas consultas (asc e desc) para a ordem seguir o índice
+  -- (store_id, status, created_at desc, id desc).
+  if p_filter = 'new' then
+    return query
+      select o.id, o.code::text, o.status, d.agreement_status, o.buyer_display_name, fi.product_name, fi.quantity,
+             (select count(*)::integer from public.order_items i where i.order_id = o.id),
+             o.total_kz, d.mode, d.preferred_at, o.created_at
+        from public.orders o
+        join public.order_delivery_details d on d.order_id = o.id
+        cross join lateral (
+          select i.product_name, i.quantity from public.order_items i
+           where i.order_id = o.id order by i.product_name, i.id limit 1) fi
+       where o.store_id = v_store
+         and o.status = any (v_statuses)
+         and (p_cursor_at is null or (o.created_at, o.id) > (p_cursor_at, p_cursor_id))
+       order by o.created_at asc, o.id asc
+       limit v_limit;
+  else
+    return query
+      select o.id, o.code::text, o.status, d.agreement_status, o.buyer_display_name, fi.product_name, fi.quantity,
+             (select count(*)::integer from public.order_items i where i.order_id = o.id),
+             o.total_kz, d.mode, d.preferred_at, o.created_at
+        from public.orders o
+        join public.order_delivery_details d on d.order_id = o.id
+        cross join lateral (
+          select i.product_name, i.quantity from public.order_items i
+           where i.order_id = o.id order by i.product_name, i.id limit 1) fi
+       where o.store_id = v_store
+         and o.status = any (v_statuses)
+         and (p_cursor_at is null or (o.created_at, o.id) < (p_cursor_at, p_cursor_id))
+       order by o.created_at desc, o.id desc
+       limit v_limit;
+  end if;
+end;
+$$;
+revoke execute on function public.list_store_orders(text, timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_store_orders(text, timestamptz, uuid, integer) to authenticated;
+
+-- As contagens do V04: novos, ativos e novos há mais de 2 horas (regra 9).
+-- Sem loja: zeros.
+create function public.count_store_orders()
+returns table (new_count integer, active_count integer, stale_new_count integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) filter (where o.status = 'pending_seller')::integer,
+         count(*) filter (where o.status in ('accepted', 'ready_for_handover', 'delivered'))::integer,
+         count(*) filter (where o.status = 'pending_seller' and o.created_at < now() - interval '2 hours')::integer
+    from public.orders o
+   where o.store_id = (select s.id from public.stores s where s.owner_id = (select private.require_user()))
+     and o.status in ('pending_seller', 'accepted', 'ready_for_handover', 'delivered');
+$$;
+revoke execute on function public.count_store_orders() from public, anon, authenticated;
+grant execute on function public.count_store_orders() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 7. Notificações (Task 5).
+--    * list_my_notifications: as do utilizador autenticado, por
+--      (created_at, id) desc, com o cursor e o p_limit das listas da secção
+--      6 (índice notifications (user_id, created_at desc, id desc)). Junta
+--      o código do pedido, a loja (do pedido ou da notificação),
+--      buyer_display_name (só nas de pedido) e for_seller (o pedido é de
+--      uma loja de quem chama), numa só consulta. store_id é o da
+--      notificação: nulo nas de pedido. Nunca devolve owner_id nem
+--      buyer_id.
+--    * count_unread_notifications: as não lidas do próprio (índice parcial
+--      read_at is null).
+--    * mark_notifications_read(p_ids): marca como lidas as do próprio que
+--      ainda não estavam; nulo marca todas. Ids alheios ou que não existem
+--      são ignorados. Devolve quantas marcou.
+--    * admin_decide_store (F2) é recriada igual, mais a notificação
+--      store_approved ou store_rejected ao dono, na mesma transação. O
+--      ALREADY_DECIDED sai antes e não notifica.
+-- ---------------------------------------------------------------------------
+create function public.list_my_notifications(
+  p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (
+  id uuid,
+  type public.notification_type,
+  order_id uuid,
+  order_code text,
+  store_id uuid,
+  store_name text,
+  store_slug text,
+  for_seller boolean,
+  buyer_display_name text,
+  read_at timestamptz,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+begin
+  if (p_cursor_at is null) <> (p_cursor_id is null) then
+    raise exception using errcode = 'P0001', message = 'INVALID_CURSOR';
+  end if;
+  return query
+    select n.id, n.type, n.order_id, o.code::text, n.store_id, s.name, s.slug,
+           coalesce(o.id is not null and s.owner_id = v_uid, false), o.buyer_display_name, n.read_at, n.created_at
+      from public.notifications n
+      left join public.orders o on o.id = n.order_id
+      left join public.stores s on s.id = coalesce(n.store_id, o.store_id)
+     where n.user_id = v_uid
+       and (p_cursor_at is null or (n.created_at, n.id) < (p_cursor_at, p_cursor_id))
+     order by n.created_at desc, n.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.list_my_notifications(timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_my_notifications(timestamptz, uuid, integer) to authenticated;
+
+create function public.count_unread_notifications()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.notifications n
+   where n.user_id = (select private.require_user()) and n.read_at is null;
+$$;
+revoke execute on function public.count_unread_notifications() from public, anon, authenticated;
+grant execute on function public.count_unread_notifications() to authenticated;
+
+create function public.mark_notifications_read(p_ids uuid[] default null)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_rows integer;
+begin
+  update public.notifications n
+     set read_at = now()
+   where n.user_id = v_uid
+     and n.read_at is null
+     and (p_ids is null or n.id = any (p_ids));
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end;
+$$;
+revoke execute on function public.mark_notifications_read(uuid[]) from public, anon, authenticated;
+grant execute on function public.mark_notifications_read(uuid[]) to authenticated;
+
+-- admin_decide_store (F2, secção 4), recriada com a mesma assinatura, o mesmo
+-- corpo e os mesmos grants, mais a notificação ao dono depois de gravar a
+-- decisão. O comentário completo das regras está na migração do F2.
+create or replace function public.admin_decide_store(
+  p_store_id uuid,
+  p_decision public.store_decision,
+  p_message text,
+  p_checklist jsonb,
+  p_expected_submitted_at timestamptz
+)
+returns public.store_status
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_message text := private.normalize_multiline(p_message);
+  v_checklist jsonb := coalesce(p_checklist, '{}'::jsonb);
+  v_status public.store_status;
+  v_submitted_at timestamptz;
+  v_owner_id uuid;
+  v_new_status public.store_status;
+  v_rows integer;
+begin
+  if not (select private.is_admin()) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+
+  if p_decision is null or p_decision not in ('approved', 'rejected') then
+    raise exception using errcode = 'P0001', message = 'INVALID_DECISION';
+  end if;
+
+  if v_message !~ '[^[:space:]]' then
+    v_message := null;
+  end if;
+  if char_length(v_message) > 500 or translate(v_message, E'\n', '') ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+  if p_decision = 'rejected' and v_message is null then
+    raise exception using errcode = 'P0001', message = 'MESSAGE_REQUIRED';
+  end if;
+
+  if jsonb_typeof(v_checklist) <> 'object'
+     or exists (
+       select 1 from jsonb_each(v_checklist) e
+        where e.key not in ('name_description', 'allowed', 'images', 'account')
+           or jsonb_typeof(e.value) <> 'boolean') then
+    raise exception using errcode = 'P0001', message = 'INVALID_CHECKLIST';
+  end if;
+
+  select s.status, s.submitted_at, s.owner_id into v_status, v_submitted_at, v_owner_id
+    from public.stores s
+   where s.id = p_store_id
+     for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if v_owner_id = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if v_status <> 'pending_approval' or v_submitted_at is distinct from p_expected_submitted_at then
+    raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED', detail = v_status::text;
+  end if;
+
+  v_new_status := p_decision::text::public.store_status;
+
+  update public.stores s
+     set status = v_new_status,
+         decided_at = now(),
+         decided_by = v_uid
+   where s.id = p_store_id and s.status = 'pending_approval';
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED', detail = v_status::text;
+  end if;
+
+  insert into public.store_decisions (store_id, admin_id, decision, message, checklist)
+  values (p_store_id, v_uid, p_decision, v_message, v_checklist);
+  perform private.notify(
+    v_owner_id,
+    (case p_decision when 'approved' then 'store_approved' else 'store_rejected' end)::public.notification_type,
+    null, p_store_id);
+
+  return v_new_status;
+end;
+$$;
+revoke execute on function public.admin_decide_store(uuid, public.store_decision, text, jsonb, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.admin_decide_store(uuid, public.store_decision, text, jsonb, timestamptz) to authenticated;
