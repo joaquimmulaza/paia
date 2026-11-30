@@ -13,6 +13,15 @@ select plan(283);
 -- Os testes não dependem do seed: dentro desta transação apagam-se os
 -- destaques, as lojas, os produtos e as imagens que o seed criou (o rollback
 -- final repõe-nos). Os destaques vão primeiro: a FK para stores é restrict.
+-- Os pedidos do seed (F3) vão antes dos produtos: um produto pedido não se apaga.
+delete from public.notifications;
+delete from public.cart_items;
+delete from public.order_events;
+delete from public.delivery_proposals;
+delete from public.order_delivery_details;
+delete from public.order_items;
+delete from public.orders;
+delete from public.checkout_groups;
 delete from public.store_features;
 delete from public.product_images;
 delete from public.products;

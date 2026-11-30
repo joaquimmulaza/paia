@@ -67,3 +67,28 @@ export function tinyPng(): Buffer {
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
+
+/**
+ * A ligação do último email enviado a `to`, lido no Mailpit do Supabase local
+ * (http://localhost:55324). Espera até 15 s que o email chegue.
+ */
+export async function lastEmailLink(to: string): Promise<string> {
+  const base = 'http://localhost:55324/api/v1';
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const list = (await (
+      await fetch(`${base}/search?query=${encodeURIComponent(`to:${to}`)}&limit=1`)
+    ).json()) as { messages?: { ID: string }[] };
+    const id = list.messages?.[0]?.ID;
+    if (id) {
+      const message = (await (await fetch(`${base}/message/${id}`)).json()) as {
+        HTML?: string;
+        Text?: string;
+      };
+      const body = `${message.HTML ?? ''} ${message.Text ?? ''}`;
+      const link = body.match(/https?:\/\/[^\s"'<>]+\/auth\/v1\/verify[^\s"'<>]*/)?.[0];
+      if (link) return link.replace(/&amp;/g, '&');
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Nenhum email com ligação para ${to} no Mailpit.`);
+}

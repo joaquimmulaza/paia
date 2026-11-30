@@ -137,11 +137,30 @@ Só os estudantes abrem loja, uma por conta. O percurso:
 1. **Pedir a loja** (`/vender`, `/vender/pedido`): nome, descrição, categoria e logótipo. Podes guardar um rascunho (só pede nome e categoria) ou enviar para análise (pede também descrição e logótipo). O endereço da loja sai do nome (`/loja/doces-da-ana`, e `-2`, `-3` se o nome já existir).
 2. **Esperar** (`/vender/estado`, `/vender/pedido/ver`): enquanto a equipa analisa, a loja não aparece no catálogo. A resposta aparece aqui e em Perfil (não há notificações no F2). Se for recusada, vês a mensagem da equipa e podes corrigir e voltar a enviar, sem limite de tentativas.
 3. **A administração decide** (`/admin/candidaturas`): a equipa vê os pedidos por analisar, aprova ou recusa (a recusa leva uma mensagem) e o histórico fica guardado. Se duas pessoas decidirem ao mesmo tempo, a segunda é avisada.
-4. **Gerir a loja aprovada** (`/vender/loja`, `/vender/loja/editar`, `/vender/produtos`, `/vender/produtos/novo`, `/vender/produtos/:id`): publicar, ocultar, editar e apagar produtos (nome, descrição, categoria, preço em Kz, stock e 1 a 5 fotos). Um produto publicado precisa de pelo menos 1 foto. «Pedidos recebidos» fica «Disponível em breve» até à fase F3.
+4. **Gerir a loja aprovada** (`/vender/loja`, `/vender/loja/editar`, `/vender/produtos`, `/vender/produtos/novo`, `/vender/produtos/:id`): publicar, ocultar, editar e apagar produtos (nome, descrição, categoria, preço em Kz, stock e 1 a 5 fotos). Um produto publicado precisa de pelo menos 1 foto. Um produto que já teve pedidos não se apaga: oculta-o.
 
 **Fotos.** Aceitam-se JPG, PNG e WebP até 15 MB. O navegador comprime-as para WebP (lado maior até 1600 px, o que também remove o EXIF) antes de as enviar, e o Storage recusa mais de 2 MB. Os ficheiros ficam em `stores/{id_da_loja}/…` e `products/{id_da_loja}/{id_do_produto}/…`, e cada vendedor só escreve na sua pasta.
 
 **Experimentar em local.** Com `npm run db:start` e `npm run dev` a correr, cria uma conta de estudante em http://localhost:5173/criar-conta (email `@exemplo.test`) e abre http://localhost:5173/vender. Para aprovares o pedido, torna uma segunda conta administradora, como em «Catálogo e dados ilustrativos», e abre `/admin/candidaturas`. O ponta a ponta `e2e/seller.spec.ts` faz este percurso inteiro, com a verificação de acessibilidade (axe) em V02, V03, V04b, V06 e A01.
+
+## Pedidos
+
+O comprador junta produtos de uma ou mais lojas no carrinho e envia **um pedido por loja**, com o local e a hora. Não há pagamentos na aplicação: o pagamento combina-se com o vendedor.
+
+**Rotas** (as de pedidos e notificações pedem sessão; sem ela, vais primeiro a `/entrar` e voltas):
+
+| Quem          | Rotas                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| Comprador     | `/carrinho`, `/checkout/entrega`, `/pedidos/enviados/:grupo`, `/pedidos`, `/pedidos/:codigo` |
+| Vendedor      | `/vender/loja` (contadores e «Precisa de ti»), `/vender/pedidos`, `/vender/pedidos/:codigo`  |
+| Os dois       | `/notificacoes` (o sino do cabeçalho mostra as por ler, em tempo real)                       |
+| Palavra-passe | `/esqueci` (pedir a ligação), `/recuperar` (escolher a nova)                                 |
+
+**Ciclo do pedido.** `A aguardar` → `Aceite` → `Pronto` → `Entregue` → `Concluído`, ou `Rejeitado` (pelo vendedor, antes de aceitar) e `Cancelado` (pelo comprador até à entrega, ou pelo vendedor na entrega, com motivo). Ao aceitar, o vendedor confirma o local ou propõe outro; enquanto o local não estiver combinado, não pode marcar «Pronto». Os telefones só aparecem depois de aceitar. Rejeitar ou cancelar devolve o stock. Todas as mudanças passam por funções do servidor (`accept_order`, `mark_ready`…), que escrevem o evento e as notificações na mesma transação.
+
+**Conclusão automática.** O job `pg_cron` `paia-auto-complete` corre de hora a hora (minuto 17) e conclui os pedidos entregues há mais de 2 dias que o comprador não confirmou.
+
+**Experimentar em local.** O seed tem dois pedidos da Sara (`sara@exemplo.test`): um «A aguardar» na Doces da Ana e um «Entregue» nos Salgados do Bloco. As contas do seed não servem para entrar; para experimentar, cria contas novas ou corre os ponta a ponta `e2e/orders.spec.ts` (o ciclo inteiro, com axe em C07–C13, V04, V07–V09 e K04) e `e2e/password-reset.spec.ts` (o email da ligação lê-se no Mailpit, em http://localhost:55324).
 
 ## Trabalhar com vários agentes
 

@@ -6,10 +6,10 @@
 
 ## Agora
 
-- **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
+- **Fase atual:** F3 · Pedidos, **em revisão**: as 12 tarefas estão feitas no branch `f3-pedidos-vendedor`; falta a revisão final do branch (desenho em `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
-- **Tarefa seguinte:** Task 12 (ponta a ponta, seed, axe, README). Faltam a Task 12 e a revisão final do branch.
-- **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com as Tasks 10 e 11 feitas. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
+- **Tarefa seguinte:** revisão final do branch (`code-review` nível `high` e `security-review`), depois merge em `main` só com autorização do responsável. A migração do F3 já está no remoto; este branch não muda a base (só o `seed.sql`, que é só local).
+- **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com as Tasks 10, 11 e 12 feitas. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
 - **Branches:**
   - `main` tem F0, F1, F2 e o F3 até à Task 9;
   - `f3-pedidos-vendedor` tem as Tasks 10 a 12 do F3 (em curso);
@@ -95,6 +95,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
 | 10. Pedidos do vendedor (V04, V04c, V07–V09, V08b, V09b, V09c) | `f6af593` (branch `f3-pedidos-vendedor`) |
 | 11. Notificações (K04, sino e contadores em tempo real) | `8df68fe` (branch `f3-pedidos-vendedor`) |
+| 12. Ponta a ponta, seed, acessibilidade, README e verificação | ver o commit `test(f3): ponta a ponta dos pedidos, axe e documentação` (branch `f3-pedidos-vendedor`) |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -247,6 +248,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling (Task 10): o V07 mostra uma lista por separador (o canvas mostra «Novos» e «Em curso» juntos); os números dos separadores vêm de `count_store_orders` — custo: nenhum.
 - Ruling (Task 10): no V04, os contadores dos pedidos ficam numa linha própria (2) por cima dos três dos produtos do F2; «Precisa de ti» só aparece com pedidos novos e mostra até 5, sem as propostas de local do comprador (essas aparecem no V07, «O comprador propôs outro local») — custo: o vendedor só vê a proposta do comprador pela notificação ou pelo V07.
 - Ruling (Task 10): no V09c, «Estava combinado:» passou a «Antes: [proposta anterior]», porque a proposta anterior pode não ter sido combinada — custo: nenhum.
+- Ruling (Task 12): os dois pedidos do seed (da Sara: «A aguardar» na Doces da Ana e «Entregue» nos Salgados do Bloco) criam-se pelas funções do servidor, com `request.jwt.claims` de cada conta, para terem o stock, os eventos e as notificações certos — custo: o seed fica dependente das assinaturas dessas funções.
+- Ruling (Task 12): no `e2e/orders.spec.ts`, a compradora é uma conta nova; os vendedores são contas do seed com uma palavra-passe gerada só durante o teste e o email confirmado, que no fim voltam a não servir para entrar; os pedidos da compradora, a conta e o stock voltam ao estado do seed. O `e2e/password-reset.spec.ts` usa uma conta nova (não há palavra-passe do seed a repor) — custo: nenhum.
+- Ruling (Task 12): o axe corre em C07, C08, C09, C10, C11, C12, C13, K04, V04, V07, V08, V09 (pronto e rejeitado), K01b e K01c, com as folhas fechadas — custo: as folhas abertas (C11b, C11c, V08b, V09b) só têm os testes de unidade.
+- Ruling (Task 12): o processo da skill `10x-Team:qa-engineer` (perguntas e o estado em `.10x/`) não se aplicou: o plano já fixa os casos e o projeto não usa `.10x/` — custo: nenhum.
 - Ruling (Task 11): sem sessão, o sino é a ligação a `/notificacoes`, que pede para entrar e volta (o `RequireAuth`); não abre a C06, cujo texto é sobre comprar um produto — custo: o visitante vê o ecrã de entrar em vez da folha.
 - Ruling (Task 11): as notificações novas ficam em brand-tint e a negrito, com «Não lida» só para os leitores de ecrã (o `p-sr` do canvas); tocar marca como lida sem esperar e abre o destino — custo: se a marcação falhar, a notificação volta a aparecer por ler.
 - Ruling (Task 11): dicas novas por baixo da frase: «Aceita ou rejeita.» (pedido novo) e «Confirma ou propõe outro.» (local proposto pelo comprador); «A tua loja precisa de correções.» abre `/vender/estado` — custo: nenhum.
