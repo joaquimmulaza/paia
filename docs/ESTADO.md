@@ -8,7 +8,7 @@
 
 - **Fase atual:** F3 · Pedidos, **em revisão**: as 12 tarefas estão feitas no branch `f3-pedidos-vendedor`; falta a revisão final do branch (desenho em `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
-- **Tarefa seguinte:** revisão final do branch (`code-review` nível `high` e `security-review`), depois merge em `main` só com autorização do responsável. A migração do F3 já está no remoto; este branch não muda a base (só o `seed.sql`, que é só local).
+- **Tarefa seguinte:** revisão final feita (ver «Do F3, para decidir»); falta o merge em `main` só com autorização do responsável. A migração do F3 já está no remoto; este branch não muda a base (só o `seed.sql`, que é só local).
 - **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com as Tasks 10, 11 e 12 feitas. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
 - **Branches:**
   - `main` tem F0, F1, F2 e o F3 até à Task 9;
@@ -275,6 +275,14 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A ligação entre `kind` e `*_option_id` nos dados académicos não é imposta; não há histórico de quem deu o papel de administrador.
 
 ### Do F3, para decidir
+
+- **Revisão final do branch `f3-pedidos-vendedor` (2026-11-30, revisor opus, code-review high + security-review):** 0 Critical, 2 Important, 5 Minor. Corrigido: a região «Este pedido mudou» passou a um sítio fixo do pedido do vendedor (`9b33d35`). O outro Important (o foco perdia-se depois de aceitar) não se reproduziu: o teste novo passou sem mudanças e fica a guardar o comportamento. Os Minor ficam adiados:
+  - «Sim, confirmo este local» sem proposta (`lastProposalId` nulo) segue pelo caminho da proposta. É improvável, porque o checkout cria sempre a proposta inicial.
+  - «Mudar o local» e «Cancelar pedido» continuam ativos enquanto «Marcar como pronto/entregue» está a correr. O servidor protege com `INVALID_TRANSITION`.
+  - `notificationText` não tem guarda para um código de pedido nulo. Hoje não acontece, por causa do cascade.
+  - A limpeza do `e2e/orders.spec.ts` confia no cascade para os itens, os detalhes, as notificações e o carrinho.
+  - O pedido «Entregue» do seed conclui-se sozinho 2 dias depois de um `db reset`.
+- **Dívida de produto:** «Precisa de ti» (V04) não mostra as propostas de local do comprador.
 
 - **Stock gravado por cima de vendas (do F2):** o formulário do produto (V06b) grava o stock como valor absoluto. Se houver compras entre abrir e guardar o formulário, o stock volta ao valor antigo e a loja pode vender acima do que tem. Proposta: o V06b envia o stock que leu e o servidor recusa se mudou entretanto. Para decidir antes do piloto.
 - **Deteção no piloto:** não há métricas nem alertas. Antes do piloto, guardar uma consulta no Logs Explorer do Supabase para `PRICE_CHANGED`, `OUT_OF_STOCK`, `INVALID_TIME` e `CART_EMPTY`, e ver a quota do Realtime (200 ligações).
