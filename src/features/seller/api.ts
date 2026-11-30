@@ -1,6 +1,7 @@
 // Camada de dados do vendedor. A segurança está na base (funções e RLS); aqui só se chama,
 // se converte para camelCase e se traduz qualquer falha para texto PT-AO (nunca texto técnico).
-import { MESSAGES, translateDbError } from '@/lib/errors';
+import { MESSAGES } from '@/lib/errors';
+import { exec, RpcError, rows, send } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type { Database } from '@/types/database';
 import type {
@@ -19,38 +20,6 @@ import type {
 } from './types';
 
 export const PAGE_SIZE = 20;
-
-interface Reply {
-  data: unknown;
-  count?: number | null;
-  error: { message: string; code?: string } | null;
-}
-
-/** 22P02 (sintaxe inválida, por exemplo um uuid mal formado) é «não encontrado». */
-function errorCode(error: { message: string; code?: string }): string {
-  return error.code === '22P02' ? 'NOT_FOUND' : error.message;
-}
-
-/** Executa o pedido; erro da base ou da rede vira `Error` com texto PT-AO. Devolve a resposta. */
-async function send(request: () => PromiseLike<Reply>): Promise<Reply> {
-  let result: Reply;
-  try {
-    result = await request();
-  } catch {
-    throw new Error(MESSAGES.generic);
-  }
-  if (result.error) throw new Error(translateDbError(errorCode(result.error)));
-  return result;
-}
-
-/** Como `send`, mas devolve só `data`. */
-async function exec(request: () => PromiseLike<Reply>): Promise<unknown> {
-  return (await send(request)).data;
-}
-
-function rows<T>(data: unknown): T[] {
-  return Array.isArray(data) ? (data as T[]) : [];
-}
 
 // --- Loja -------------------------------------------------------------------------------
 
@@ -289,7 +258,7 @@ export async function getMyProduct(storeId: string, id: string): Promise<MyProdu
     );
   } catch (e) {
     // Um id que não é uuid dá 22P02 (já traduzido para «não encontrado»).
-    if (e instanceof Error && e.message === MESSAGES.notFound) return null;
+    if (e instanceof RpcError && e.code === 'NOT_FOUND') return null;
     throw e;
   }
   if (!data) return null;
