@@ -1017,7 +1017,9 @@ grant execute on function public.create_checkout(uuid, jsonb) to authenticated;
 --      agreed_at nulo) e só se faz em accepted; de ready_for_handover em
 --      diante dá LOCATION_LOCKED. O vendedor nunca propõe «Combinar»
 --      (arrange) e um local arrange nunca é confirmado (INVALID_DELIVERY).
---      Confirmar uma hora já passada dá INVALID_TIME.
+--      Confirmar uma hora já passada dá INVALID_TIME. Quem confirma envia o
+--      id da proposta que viu: se a outra parte propôs entretanto,
+--      STALE_PROPOSAL e nada muda.
 --    * Ordem dos bloqueios: o pedido, depois os detalhes da entrega, depois
 --      os produtos (reposição, por ordem de id). O checkout bloqueia
 --      produtos mas nunca pedidos existentes: não há bloqueio mútuo.
@@ -1107,6 +1109,10 @@ begin
          rejected_reason = case when p_to = 'rejected' then v_data ->> 'reason' else o.rejected_reason end
    where o.id = p_order_id and o.status = v_from
   returning o.* into v_order;
+  -- Defensivo: a linha está bloqueada, por isso o estado não pode ter mudado.
+  if not found then
+    raise exception using errcode = 'P0001', message = 'INVALID_TRANSITION';
+  end if;
 
   -- Repõe o stock, por ordem de produto. Nunca passa do máximo (9999): o
   -- vendedor pode ter subido o stock entretanto.
@@ -1208,16 +1214,36 @@ as $$
 $$;
 revoke execute on function private.lock_delivery_details(uuid) from public, anon, authenticated;
 
--- A última proposta de local do pedido.
+-- A última proposta de local do pedido. Ordena pelo id: as propostas de um
+-- pedido são gravadas em série (com o pedido bloqueado) e o id é atribuído
+-- no insert, enquanto created_at é a hora do início da transação.
 create function private.last_proposal(p_order_id uuid)
 returns public.delivery_proposals
 language sql
 stable
 set search_path = ''
 as $$
-  select p.* from public.delivery_proposals p where p.order_id = p_order_id order by p.created_at desc, p.id desc limit 1;
+  select p.* from public.delivery_proposals p where p.order_id = p_order_id order by p.id desc limit 1;
 $$;
 revoke execute on function private.last_proposal(uuid) from public, anon, authenticated;
+
+-- O ecrã de quem confirma mostrava a última proposta: p_expected_id tem de
+-- ser o id dela. Nulo ou outro (a outra parte propôs entretanto):
+-- STALE_PROPOSAL. O pedido já está bloqueado, por isso a última proposta
+-- não muda até ao fim da transação.
+create function private.check_expected_proposal(p_order_id uuid, p_expected_id bigint)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if p_expected_id is distinct from (private.last_proposal(p_order_id)).id then
+    raise exception using errcode = 'P0001', message = 'STALE_PROPOSAL';
+  end if;
+end;
+$$;
+revoke execute on function private.check_expected_proposal(uuid, bigint) from public, anon, authenticated;
 
 -- Grava a proposta p (já validada por validate_delivery) de p_by e copia-a
 -- para os detalhes da entrega, que passam a buyer_proposed ou
@@ -1287,7 +1313,11 @@ revoke execute on function private.record_agreement(uuid, public.order_party) fr
 -- obrigatória e nunca arrange (INVALID_DELIVERY). p_confirm nulo:
 -- INVALID_DELIVERY. Já aceite: nada (idempotente). Negócio novo: exige a
 -- loja approved (STORE_NOT_APPROVED).
-create function public.accept_order(p_order_id uuid, p_confirm boolean, p_proposal jsonb default null)
+-- p_expected_proposal_id: o id da proposta que o ecrã mostrava; obrigatório
+-- ao confirmar (nulo ou desatualizado: STALE_PROPOSAL, também numa
+-- repetição); ao contrapor, só é verificado se vier.
+create function public.accept_order(
+  p_order_id uuid, p_confirm boolean, p_proposal jsonb default null, p_expected_proposal_id bigint default null)
 returns void
 language plpgsql
 security definer
@@ -1301,14 +1331,17 @@ begin
   if (select s.status from public.stores s where s.id = v_order.store_id) <> 'approved' then
     raise exception using errcode = 'P0001', message = 'STORE_NOT_APPROVED';
   end if;
+  if p_confirm is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+  if p_confirm or p_expected_proposal_id is not null then
+    perform private.check_expected_proposal(p_order_id, p_expected_proposal_id);
+  end if;
   if v_order.status = 'accepted' then
     return;
   end if;
   if v_order.status <> 'pending_seller' then
     raise exception using errcode = 'P0001', message = 'INVALID_TRANSITION';
-  end if;
-  if p_confirm is null then
-    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
   end if;
 
   v_details := private.lock_delivery_details(p_order_id);
@@ -1336,8 +1369,8 @@ begin
   end if;
 end;
 $$;
-revoke execute on function public.accept_order(uuid, boolean, jsonb) from public, anon, authenticated;
-grant execute on function public.accept_order(uuid, boolean, jsonb) to authenticated;
+revoke execute on function public.accept_order(uuid, boolean, jsonb, bigint) from public, anon, authenticated;
+grant execute on function public.accept_order(uuid, boolean, jsonb, bigint) to authenticated;
 
 -- O vendedor rejeita um pedido pending_seller, com motivo opcional.
 create function public.reject_order(p_order_id uuid, p_reason text default null)
@@ -1374,9 +1407,11 @@ revoke execute on function public.cancel_order_as_buyer(uuid, text) from public,
 grant execute on function public.cancel_order_as_buyer(uuid, text) to authenticated;
 
 -- O vendedor cancela um pedido aceite ou pronto; o código do motivo é
--- obrigatório (REASON_REQUIRED), o texto opcional.
+-- obrigatório: nulo, vazio ou fora de buyer_no_show e buyer_gave_up dá
+-- REASON_REQUIRED (nunca o 22P02 do cast, que repetiria o valor). O texto é
+-- opcional.
 create function public.cancel_order_as_seller(
-  p_order_id uuid, p_reason_code public.seller_cancel_reason, p_reason_text text default null)
+  p_order_id uuid, p_reason_code text, p_reason_text text default null)
 returns void
 language plpgsql
 security definer
@@ -1384,18 +1419,18 @@ set search_path = ''
 as $$
 declare
   v_order public.orders := private.lock_seller_order(p_order_id);
+  v_code text := btrim(p_reason_code);
   v_text text := private.normalize_reason(p_reason_text);
 begin
-  if p_reason_code is null then
+  if v_code is null or v_code not in ('buyer_no_show', 'buyer_gave_up') then
     raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
   end if;
   perform private.transition_order(p_order_id, 'cancelled', 'seller',
-    jsonb_build_object('reason_code', p_reason_code, 'reason_text', v_text));
+    jsonb_build_object('reason_code', v_code, 'reason_text', v_text));
 end;
 $$;
-revoke execute on function public.cancel_order_as_seller(uuid, public.seller_cancel_reason, text)
-  from public, anon, authenticated;
-grant execute on function public.cancel_order_as_seller(uuid, public.seller_cancel_reason, text) to authenticated;
+revoke execute on function public.cancel_order_as_seller(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.cancel_order_as_seller(uuid, text, text) to authenticated;
 
 -- Uma proposta nova de local, {mode, building, room, meeting_point,
 -- preferred_at, message} (validate_delivery):
@@ -1451,15 +1486,19 @@ grant execute on function public.propose_location(uuid, jsonb) to authenticated;
 
 -- Valida que o local atual pode ser combinado por p_by, em accepted, a
 -- partir de p_from (seller_counter para o comprador, buyer_proposed para o
--- vendedor). Devolve false se já está combinado (nada a fazer).
+-- vendedor), e que o ecrã mostrava a última proposta (STALE_PROPOSAL).
+-- Devolve false se já está combinado (nada a fazer), só depois de
+-- confirmar a proposta esperada.
 create function private.check_agreement(
-  p_order public.orders, p_details public.order_delivery_details, p_from public.agreement_status)
+  p_order public.orders, p_details public.order_delivery_details, p_from public.agreement_status,
+  p_expected_id bigint)
 returns boolean
 language plpgsql
 stable
 set search_path = ''
 as $$
 begin
+  perform private.check_expected_proposal(p_order.id, p_expected_id);
   if p_details.agreement_status = 'agreed' then
     return false;
   end if;
@@ -1479,11 +1518,12 @@ begin
   return true;
 end;
 $$;
-revoke execute on function private.check_agreement(public.orders, public.order_delivery_details, public.agreement_status)
-  from public, anon, authenticated;
+revoke execute on function private.check_agreement(
+  public.orders, public.order_delivery_details, public.agreement_status, bigint) from public, anon, authenticated;
 
 -- O comprador aceita a contraproposta do vendedor (seller_counter → agreed).
-create function public.agree_location(p_order_id uuid)
+-- p_expected_proposal_id: o id da contraproposta que o ecrã mostrava.
+create function public.agree_location(p_order_id uuid, p_expected_proposal_id bigint)
 returns void
 language plpgsql
 security definer
@@ -1493,19 +1533,20 @@ declare
   v_order public.orders := private.lock_buyer_order(p_order_id);
   v_details public.order_delivery_details := private.lock_delivery_details(p_order_id);
 begin
-  if private.check_agreement(v_order, v_details, 'seller_counter') then
+  if private.check_agreement(v_order, v_details, 'seller_counter', p_expected_proposal_id) then
     perform private.record_agreement(p_order_id, 'buyer');
     perform private.notify((select s.owner_id from public.stores s where s.id = v_order.store_id),
                            'location_agreed', p_order_id, null);
   end if;
 end;
 $$;
-revoke execute on function public.agree_location(uuid) from public, anon, authenticated;
-grant execute on function public.agree_location(uuid) to authenticated;
+revoke execute on function public.agree_location(uuid, bigint) from public, anon, authenticated;
+grant execute on function public.agree_location(uuid, bigint) to authenticated;
 
 -- O vendedor confirma a proposta do comprador depois de aceitar
--- (buyer_proposed → agreed).
-create function public.confirm_location(p_order_id uuid)
+-- (buyer_proposed → agreed). p_expected_proposal_id: o id da proposta que o
+-- ecrã mostrava.
+create function public.confirm_location(p_order_id uuid, p_expected_proposal_id bigint)
 returns void
 language plpgsql
 security definer
@@ -1515,14 +1556,14 @@ declare
   v_order public.orders := private.lock_seller_order(p_order_id);
   v_details public.order_delivery_details := private.lock_delivery_details(p_order_id);
 begin
-  if private.check_agreement(v_order, v_details, 'buyer_proposed') then
+  if private.check_agreement(v_order, v_details, 'buyer_proposed', p_expected_proposal_id) then
     perform private.record_agreement(p_order_id, 'seller');
     perform private.notify(v_order.buyer_id, 'location_agreed', p_order_id, null);
   end if;
 end;
 $$;
-revoke execute on function public.confirm_location(uuid) from public, anon, authenticated;
-grant execute on function public.confirm_location(uuid) to authenticated;
+revoke execute on function public.confirm_location(uuid, bigint) from public, anon, authenticated;
+grant execute on function public.confirm_location(uuid, bigint) to authenticated;
 
 -- O vendedor marca como pronto; exige o local combinado (LOCATION_NOT_AGREED).
 create function public.mark_ready(p_order_id uuid)
@@ -1585,7 +1626,8 @@ grant execute on function public.confirm_received(uuid) to authenticated;
 --      continuam (desenho técnico §8) e as partes precisam de se contactar.
 --    * private.auto_complete_delivered_orders: os entregues há mais de 2
 --      dias passam a completed (completed_by = auto) pela transição central,
---      que notifica os dois. Devolve quantos. Só o postgres a executa; o
+--      que notifica os dois, cada pedido na sua subtransação (um erro não
+--      para os outros). Devolve quantos concluiu. Só o postgres a executa; o
 --      pg_cron chama-a de hora a hora, ao minuto 17. Salta os pedidos que
 --      outra transação tem bloqueados (ficam para a hora seguinte).
 -- ---------------------------------------------------------------------------
@@ -1604,7 +1646,7 @@ declare
 begin
   select o.* into v_order from public.orders o where o.id = p_order_id;
   select s.owner_id into v_owner from public.stores s where s.id = v_order.store_id;
-  if v_order.id is null or v_uid not in (v_order.buyer_id, v_owner) then
+  if v_order.id is null or not coalesce(v_uid = v_order.buyer_id or v_uid = v_owner, false) then
     raise exception using errcode = 'P0001', message = 'NOT_FOUND';
   end if;
   if v_order.status not in ('accepted', 'ready_for_handover', 'delivered') then
@@ -1638,8 +1680,14 @@ begin
      order by o.delivered_at, o.id
        for update skip locked
   loop
-    perform private.transition_order(v_id, 'completed', 'system', null);
-    v_count := v_count + 1;
+    -- Cada pedido na sua subtransação: um pedido com erro não para os
+    -- outros; fica para a hora seguinte e o aviso vai para o log.
+    begin
+      perform private.transition_order(v_id, 'completed', 'system', null);
+      v_count := v_count + 1;
+    exception when others then
+      raise warning 'auto_complete_delivered_orders: pedido % falhou (%)', v_id, sqlstate;
+    end;
   end loop;
   return v_count;
 end;

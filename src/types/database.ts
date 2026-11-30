@@ -444,7 +444,7 @@ isOneToOne: true
           }
           Functions: {
             "accept_order":
-{ Args: { "p_confirm": boolean,"p_order_id": string,"p_proposal"?: Json }; Returns: undefined
+{ Args: { "p_confirm": boolean,"p_expected_proposal_id"?: number,"p_order_id": string,"p_proposal"?: Json }; Returns: undefined
                            },
 "add_to_cart":
 { Args: { "p_product_id": string,"p_quantity"?: number }; Returns: number
@@ -488,7 +488,7 @@ isOneToOne: true
 { Args: { "p_active": boolean,"p_id": string }; Returns: undefined
                            },
 "agree_location":
-{ Args: { "p_order_id": string }; Returns: undefined
+{ Args: { "p_expected_proposal_id": number,"p_order_id": string }; Returns: undefined
                            },
 "can_delete_media":
 { Args: { "p_bucket": string,"p_name": string }; Returns: boolean
@@ -500,10 +500,10 @@ isOneToOne: true
 { Args: { "p_order_id": string,"p_reason"?: string }; Returns: undefined
                            },
 "cancel_order_as_seller":
-{ Args: { "p_order_id": string,"p_reason_code": Database["public"]['Enums']["seller_cancel_reason"],"p_reason_text"?: string }; Returns: undefined
+{ Args: { "p_order_id": string,"p_reason_code": string,"p_reason_text"?: string }; Returns: undefined
                            },
 "confirm_location":
-{ Args: { "p_order_id": string }; Returns: undefined
+{ Args: { "p_expected_proposal_id": number,"p_order_id": string }; Returns: undefined
                            },
 "confirm_received":
 { Args: { "p_order_id": string }; Returns: undefined

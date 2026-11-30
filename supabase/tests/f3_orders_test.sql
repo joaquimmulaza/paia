@@ -12,7 +12,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(324);
+select plan(349);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -928,6 +928,17 @@ as $$
 $$;
 grant execute on function pg_temp.o(text) to authenticated, anon;
 
+-- O id da última proposta de local do pedido (o que o ecrã mostrou).
+create function pg_temp.lp(p_name text)
+returns bigint
+language sql
+stable
+security definer
+as $$
+  select max(p.id) from public.delivery_proposals p where p.order_id = (select id from t_ord where name = p_name);
+$$;
+grant execute on function pg_temp.lp(text) to authenticated, anon;
+
 -- Um pedido de p_qty «Queque», com a entrega p_delivery (sem loja nem total).
 create function pg_temp.mk_order(p_name text, p_buyer uuid, p_qty integer, p_delivery jsonb)
 returns void
@@ -1008,7 +1019,7 @@ select is(pg_temp.stock(), 29, '(k) depois dos 11 pedidos, o stock do Queque é 
 -- (k.1) Caminho feliz: pending_seller → accepted (confirma) → ready → delivered → completed.
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select lives_ok($$ select public.accept_order(pg_temp.o('happy'), true) $$, '(k) o vendedor aceita e confirma o local');
+select lives_ok($$ select public.accept_order(pg_temp.o('happy'), true, null, pg_temp.lp('happy')) $$, '(k) o vendedor aceita e confirma o local');
 reset role;
 select results_eq(
   $$ select o.status, o.accepted_at, d.agreement_status, d.agreed_at
@@ -1074,7 +1085,7 @@ select throws_ok($$ select public.mark_ready(pg_temp.o('nego')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) mark_ready em pending_seller dá INVALID_TRANSITION');
 select throws_ok($$ select public.reject_order(pg_temp.o('happy')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) reject_order em completed dá INVALID_TRANSITION');
-select throws_ok($$ select public.accept_order(pg_temp.o('happy'), true) $$,
+select throws_ok($$ select public.accept_order(pg_temp.o('happy'), true, null, pg_temp.lp('happy')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) accept_order em completed dá INVALID_TRANSITION');
 select throws_ok($$ select public.mark_ready(pg_temp.o('happy')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) mark_ready em completed dá INVALID_TRANSITION');
@@ -1121,11 +1132,15 @@ select is(pg_temp.n('30000000-0000-0000-0000-000000000002', 'bcancel', 'order_ca
 
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select public.accept_order(pg_temp.o('scancel'), true);
+select public.accept_order(pg_temp.o('scancel'), true, null, pg_temp.lp('scancel'));
 select throws_ok($$ select public.mark_delivered(pg_temp.o('scancel')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) mark_delivered em accepted dá INVALID_TRANSITION');
 select throws_ok($$ select public.cancel_order_as_seller(pg_temp.o('scancel'), null) $$,
   'P0001', 'REASON_REQUIRED', '(k) cancelar como vendedor sem motivo dá REASON_REQUIRED');
+select throws_ok($$ select public.cancel_order_as_seller(pg_temp.o('scancel'), 'buyer_was_rude') $$,
+  'P0001', 'REASON_REQUIRED', '(k) um código de motivo desconhecido dá REASON_REQUIRED (sem 22P02)');
+select throws_ok($$ select public.cancel_order_as_seller(pg_temp.o('scancel'), '  ') $$,
+  'P0001', 'REASON_REQUIRED', '(k) um código de motivo vazio dá REASON_REQUIRED');
 select lives_ok($$ select public.cancel_order_as_seller(pg_temp.o('scancel'), 'buyer_no_show', ' Não apareceu ') $$,
   '(k) o vendedor cancela um pedido aceite, com motivo');
 reset role;
@@ -1147,6 +1162,55 @@ select lives_ok($$ select public.cancel_order_as_buyer(pg_temp.o('cap')) $$,
 reset role;
 select is(pg_temp.stock(), 9999, '(k) a reposição fica no máximo de 9999');
 update public.products set stock = 41 where id = '3a000000-0000-0000-0000-0000000000b1';
+
+-- Cancelar depois de aceitar e de pronto repõe o stock; mark_ready repetido
+-- não faz nada; os contactos em ready_for_handover e cancelled.
+select pg_temp.mk_order('bacc', '30000000-0000-0000-0000-00000000000a', 2, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_order('brdy', '30000000-0000-0000-0000-00000000000a', 2, pg_temp.prop('classroom', 'Bloco A', '1'));
+select pg_temp.mk_order('srdy', '30000000-0000-0000-0000-00000000000a', 2, pg_temp.prop('classroom', 'Bloco A', '1'));
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select public.accept_order(pg_temp.o('bacc'), true, null, pg_temp.lp('bacc'));
+select public.accept_order(pg_temp.o('brdy'), true, null, pg_temp.lp('brdy'));
+select public.accept_order(pg_temp.o('srdy'), true, null, pg_temp.lp('srdy'));
+select public.mark_ready(pg_temp.o('brdy'));
+select public.mark_ready(pg_temp.o('srdy'));
+select lives_ok($$ select public.mark_ready(pg_temp.o('brdy')) $$, '(k) mark_ready repetido em ready_for_handover não dá erro');
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select results_eq($$ select first_name, phone from public.get_order_contacts(pg_temp.o('brdy')) $$,
+  $$ values ('Bruno'::text, '934567890'::text) $$, '(k) em ready_for_handover, o comprador vê os contactos');
+reset role;
+select is(pg_temp.ev('brdy', 'ready'), 1, '(k) mark_ready repetido não escreve outro evento');
+select is(pg_temp.n('30000000-0000-0000-0000-00000000000a', 'brdy', 'order_ready'), 1,
+  '(k) mark_ready repetido não notifica outra vez');
+select is(pg_temp.stock(), 35, '(k) os 3 pedidos novos descontam 6 (41 - 6)');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select lives_ok($$ select public.cancel_order_as_buyer(pg_temp.o('bacc')) $$, '(k) o comprador cancela em accepted');
+reset role;
+select is(pg_temp.stock(), 37, '(k) cancelar como comprador em accepted repõe o stock (35 + 2)');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select lives_ok($$ select public.cancel_order_as_buyer(pg_temp.o('brdy')) $$, '(k) o comprador cancela em ready_for_handover');
+reset role;
+select is(pg_temp.stock(), 39, '(k) cancelar como comprador em ready_for_handover repõe o stock (37 + 2)');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select lives_ok($$ select public.cancel_order_as_seller(pg_temp.o('srdy'), 'buyer_gave_up') $$,
+  '(k) o vendedor cancela em ready_for_handover');
+reset role;
+select is(pg_temp.stock(), 41, '(k) cancelar como vendedor em ready_for_handover repõe o stock (39 + 2)');
+select results_eq(
+  $$ select o.status, o.cancelled_by, o.ready_at is not null from public.orders o
+      where o.id in (pg_temp.o('bacc'), pg_temp.o('brdy'), pg_temp.o('srdy')) order by o.cancelled_by, o.ready_at nulls first $$,
+  $$ values ('cancelled'::public.order_status, 'buyer'::public.order_party, false),
+            ('cancelled', 'buyer', true), ('cancelled', 'seller', true) $$,
+  '(k) os 3 ficam cancelled, com o autor; os que passaram por pronto guardam ready_at');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('brdy')) $$,
+  'P0001', 'NOT_ALLOWED', '(k) num cancelado, os contactos não aparecem');
+reset role;
 
 -- (k.4) Acordo de local (nego: o comprador pediu «Cantina»)
 set local role authenticated;
@@ -1180,8 +1244,12 @@ select is(pg_temp.n('30000000-0000-0000-0000-00000000000a', 'nego', 'order_accep
 
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
-select lives_ok($$ select public.agree_location(pg_temp.o('nego')) $$, '(k) o comprador aceita a contraproposta');
-select lives_ok($$ select public.agree_location(pg_temp.o('nego')) $$, '(k) aceitar outra vez não dá erro');
+select lives_ok($$ select public.agree_location(pg_temp.o('nego'), pg_temp.lp('nego')) $$, '(k) o comprador aceita a contraproposta');
+select lives_ok($$ select public.agree_location(pg_temp.o('nego'), pg_temp.lp('nego')) $$, '(k) aceitar outra vez não dá erro');
+select throws_ok($$ select public.agree_location(pg_temp.o('nego'), pg_temp.lp('nego') - 1) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) a repetição com outra proposta esperada dá STALE_PROPOSAL');
+select throws_ok($$ select public.agree_location(pg_temp.o('nego'), null) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) agree_location sem a proposta esperada dá STALE_PROPOSAL');
 reset role;
 select results_eq(
   $$ select agreement_status, agreed_at from public.order_delivery_details where order_id = pg_temp.o('nego') $$,
@@ -1210,7 +1278,14 @@ select is(pg_temp.n('30000000-0000-0000-0000-000000000002', 'nego', 'location_pr
 
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select lives_ok($$ select public.confirm_location(pg_temp.o('nego')) $$, '(k) o vendedor confirma a proposta do comprador');
+select throws_ok($$ select public.confirm_location(pg_temp.o('nego'), pg_temp.lp('nego') - 1) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) o vendedor confirma a sua contraproposta antiga (o ecrã desatualizado): STALE_PROPOSAL');
+reset role;
+select is((select agreement_status from public.order_delivery_details where order_id = pg_temp.o('nego')),
+  'buyer_proposed'::public.agreement_status, '(k) STALE_PROPOSAL não muda o acordo');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
+select lives_ok($$ select public.confirm_location(pg_temp.o('nego'), pg_temp.lp('nego')) $$, '(k) o vendedor confirma a proposta do comprador');
 reset role;
 select is((select agreement_status from public.order_delivery_details where order_id = pg_temp.o('nego')),
   'agreed'::public.agreement_status, '(k) confirm_location dá agreed');
@@ -1229,12 +1304,23 @@ select is(pg_temp.n('30000000-0000-0000-0000-00000000000a', 'nego', 'location_pr
 
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
-select public.agree_location(pg_temp.o('nego'));
+select throws_ok($$ select public.agree_location(pg_temp.o('nego'), pg_temp.lp('nego') - 1) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) o vendedor propôs outra vez: aceitar a proposta antiga dá STALE_PROPOSAL');
+reset role;
+select results_eq(
+  $$ select agreement_status, building, agreed_at from public.order_delivery_details where order_id = pg_temp.o('nego') $$,
+  $$ values ('seller_counter'::public.agreement_status, 'Bloco C'::text, null::timestamptz) $$,
+  '(k) depois de STALE_PROPOSAL, o acordo fica como estava');
+select is(pg_temp.ev('nego', 'location_agreed'), 2, '(k) STALE_PROPOSAL não escreve evento');
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
+select lives_ok($$ select public.agree_location(pg_temp.o('nego'), pg_temp.lp('nego')) $$,
+  '(k) com o id da última proposta, agree_location é aceite');
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
 select lives_ok($$ select public.mark_ready(pg_temp.o('nego')) $$, '(k) com o local agreed, mark_ready é aceite');
 select throws_ok($$ select public.propose_location(pg_temp.o('nego'), pg_temp.prop('classroom', 'Bloco D', '2')) $$,
   'P0001', 'LOCATION_LOCKED', '(k) o vendedor não muda o local em ready_for_handover: LOCATION_LOCKED');
-select throws_ok($$ select public.confirm_location(pg_temp.o('arr')) $$,
+select throws_ok($$ select public.confirm_location(pg_temp.o('arr'), pg_temp.lp('arr')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) confirm_location em pending_seller dá INVALID_TRANSITION');
 select throws_ok($$ select public.propose_location(pg_temp.o('arr'), pg_temp.prop('classroom', 'Bloco D', '2')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) o vendedor não propõe em pending_seller (usa accept_order): INVALID_TRANSITION');
@@ -1245,7 +1331,7 @@ select throws_ok($$ select public.propose_location(pg_temp.o('happy'), pg_temp.p
   'P0001', 'LOCATION_LOCKED', '(k) nem em completed: LOCATION_LOCKED');
 select throws_ok($$ select public.propose_location(pg_temp.o('rej'), pg_temp.prop('classroom', 'Bloco D', '2')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) num pedido rejeitado, propor dá INVALID_TRANSITION');
-select throws_ok($$ select public.agree_location(pg_temp.o('arr')) $$,
+select throws_ok($$ select public.agree_location(pg_temp.o('arr'), pg_temp.lp('arr')) $$,
   'P0001', 'INVALID_TRANSITION', '(k) o comprador não aceita a própria proposta: INVALID_TRANSITION');
 select throws_ok($$ select public.propose_location(pg_temp.o('arr'), pg_temp.prop('classroom', 'Bloco D')) $$,
   'P0001', 'INVALID_DELIVERY', '(k) uma proposta inválida dá INVALID_DELIVERY');
@@ -1268,10 +1354,14 @@ reset role;
 update public.order_delivery_details set preferred_at = now() - interval '1 hour' where order_id = pg_temp.o('past');
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select throws_ok($$ select public.accept_order(pg_temp.o('arr'), true) $$,
+select throws_ok($$ select public.accept_order(pg_temp.o('arr'), true, null, pg_temp.lp('arr')) $$,
   'P0001', 'INVALID_DELIVERY', '(k) confirmar ao aceitar em «Combinar» dá INVALID_DELIVERY');
-select throws_ok($$ select public.accept_order(pg_temp.o('past'), true) $$,
+select throws_ok($$ select public.accept_order(pg_temp.o('past'), true, null, pg_temp.lp('past')) $$,
   'P0001', 'INVALID_TIME', '(k) confirmar ao aceitar com a hora já passada dá INVALID_TIME');
+select throws_ok($$ select public.accept_order(pg_temp.o('pastc'), true) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) confirmar ao aceitar sem a proposta esperada dá STALE_PROPOSAL');
+select throws_ok($$ select public.accept_order(pg_temp.o('pastc'), true, null, pg_temp.lp('pastc') - 1) $$,
+  'P0001', 'STALE_PROPOSAL', '(k) confirmar ao aceitar com outra proposta dá STALE_PROPOSAL');
 select lives_ok($$ select public.accept_order(pg_temp.o('pastc'), false,
                      pg_temp.prop('meeting_point', p_meeting_point => 'Reitoria', p_at => now())) $$,
   '(k) aceitar com uma contraproposta para agora');
@@ -1283,7 +1373,7 @@ update public.delivery_proposals set time_at = now() - interval '1 hour'
  where id = (select max(id) from public.delivery_proposals where order_id = pg_temp.o('pastc'));
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
-select throws_ok($$ select public.agree_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.agree_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'INVALID_TIME', '(k) agree_location com a hora da contraproposta já passada dá INVALID_TIME');
 select lives_ok($$ select public.propose_location(pg_temp.o('pastc'),
                      pg_temp.prop('meeting_point', p_meeting_point => 'Reitoria', p_at => now())) $$,
@@ -1294,7 +1384,7 @@ update public.delivery_proposals set time_at = now() - interval '1 hour'
  where id = (select max(id) from public.delivery_proposals where order_id = pg_temp.o('pastc'));
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select throws_ok($$ select public.confirm_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.confirm_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'INVALID_TIME', '(k) confirm_location com a hora da proposta já passada dá INVALID_TIME');
 reset role;
 
@@ -1309,7 +1399,7 @@ select throws_ok($$ select public.cancel_order_as_seller(pg_temp.o('pastc'), 'bu
   'P0001', 'NOT_FOUND', '(k) outra vendedora: cancel_order_as_seller dá NOT_FOUND');
 select throws_ok($$ select public.propose_location(pg_temp.o('pastc'), pg_temp.prop('classroom', 'B', '1')) $$,
   'P0001', 'NOT_FOUND', '(k) outra vendedora: propose_location dá NOT_FOUND');
-select throws_ok($$ select public.confirm_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.confirm_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) outra vendedora: confirm_location dá NOT_FOUND');
 select throws_ok($$ select public.mark_ready(pg_temp.o('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) outra vendedora: mark_ready dá NOT_FOUND');
@@ -1320,7 +1410,7 @@ select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('pastc')) 
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000c');
 select throws_ok($$ select public.cancel_order_as_buyer(pg_temp.o('arr')) $$,
   'P0001', 'NOT_FOUND', '(k) outro comprador: cancel_order_as_buyer dá NOT_FOUND');
-select throws_ok($$ select public.agree_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.agree_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) outro comprador: agree_location dá NOT_FOUND');
 select throws_ok($$ select public.propose_location(pg_temp.o('arr'), pg_temp.prop('classroom', 'B', '1')) $$,
   'P0001', 'NOT_FOUND', '(k) outro comprador: propose_location dá NOT_FOUND');
@@ -1335,14 +1425,14 @@ select throws_ok($$ select public.cancel_order_as_buyer(pg_temp.o('arr')) $$,
   'P0001', 'NOT_FOUND', '(k) o vendedor do pedido: cancel_order_as_buyer dá NOT_FOUND');
 select throws_ok($$ select public.confirm_received(pg_temp.o('arr')) $$,
   'P0001', 'NOT_FOUND', '(k) o vendedor do pedido: confirm_received dá NOT_FOUND');
-select throws_ok($$ select public.agree_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.agree_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) o vendedor do pedido: agree_location dá NOT_FOUND');
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
 select throws_ok($$ select public.accept_order(pg_temp.o('arr'), false, pg_temp.prop('classroom', 'B', '1')) $$,
   'P0001', 'NOT_FOUND', '(k) o comprador do pedido: accept_order dá NOT_FOUND');
 select throws_ok($$ select public.mark_ready(pg_temp.o('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) o comprador do pedido: mark_ready dá NOT_FOUND');
-select throws_ok($$ select public.confirm_location(pg_temp.o('pastc')) $$,
+select throws_ok($$ select public.confirm_location(pg_temp.o('pastc'), pg_temp.lp('pastc')) $$,
   'P0001', 'NOT_FOUND', '(k) o comprador do pedido: confirm_location dá NOT_FOUND');
 select throws_ok($$ select public.cancel_order_as_seller(pg_temp.o('pastc'), 'buyer_gave_up') $$,
   'P0001', 'NOT_FOUND', '(k) o comprador do pedido: cancel_order_as_seller dá NOT_FOUND');
@@ -1358,7 +1448,7 @@ select pg_temp.mk_order('srej', '30000000-0000-0000-0000-00000000000a', 1, pg_te
 select pg_temp.mk_order('sacc', '30000000-0000-0000-0000-00000000000a', 1, pg_temp.prop('classroom', 'Bloco A', '1'));
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select public.accept_order(pg_temp.o('sacc'), true);
+select public.accept_order(pg_temp.o('sacc'), true, null, pg_temp.lp('sacc'));
 reset role;
 update public.stores set status = 'suspended' where id = '3b000000-0000-0000-0000-000000000002';
 set local role authenticated;
@@ -1372,7 +1462,7 @@ select lives_ok($$ select public.propose_location(pg_temp.o('sacc'), pg_temp.pro
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000a');
 select public.propose_location(pg_temp.o('sacc'), pg_temp.prop('classroom', 'Bloco C', '3'));
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select lives_ok($$ select public.confirm_location(pg_temp.o('sacc')) $$,
+select lives_ok($$ select public.confirm_location(pg_temp.o('sacc'), pg_temp.lp('sacc')) $$,
   '(k) loja suspensa: o vendedor ainda confirma o local');
 select lives_ok($$ select public.mark_ready(pg_temp.o('sacc')) $$,
   '(k) loja suspensa: mark_ready continua');
@@ -1395,7 +1485,7 @@ update public.stores set status = 'approved' where id = '3b000000-0000-0000-0000
 
 -- anon e authenticated não chegam às funções internas.
 set local role anon;
-select throws_ok($$ select public.accept_order(pg_temp.o('arr'), true) $$, '42501', null, '(k) anon não executa accept_order');
+select throws_ok($$ select public.accept_order(pg_temp.o('arr'), true, null, pg_temp.lp('arr')) $$, '42501', null, '(k) anon não executa accept_order');
 select throws_ok($$ select * from public.get_order_contacts(pg_temp.o('arr')) $$, '42501', null,
   '(k) anon não executa get_order_contacts');
 reset role;
@@ -1429,10 +1519,10 @@ reset role;
 -- (k.8) Conclusão automática: só os entregues há mais de 2 dias.
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000002');
-select public.accept_order(pg_temp.o('auto_old'), true);
+select public.accept_order(pg_temp.o('auto_old'), true, null, pg_temp.lp('auto_old'));
 select public.mark_ready(pg_temp.o('auto_old'));
 select public.mark_delivered(pg_temp.o('auto_old'));
-select public.accept_order(pg_temp.o('auto_new'), true);
+select public.accept_order(pg_temp.o('auto_new'), true, null, pg_temp.lp('auto_new'));
 select public.mark_ready(pg_temp.o('auto_new'));
 select public.mark_delivered(pg_temp.o('auto_new'));
 select pg_temp.as_user('30000000-0000-0000-0000-00000000000b');
