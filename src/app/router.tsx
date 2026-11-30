@@ -13,6 +13,7 @@ import { CheckoutPage } from '@/features/cart/CheckoutPage';
 import { ExplorePage } from '@/features/catalog/ExplorePage';
 import { HomePage } from '@/features/catalog/HomePage';
 import { OrderPage } from '@/features/orders/OrderPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { OrdersPage } from '@/features/orders/OrdersPage';
 import { ProductPage } from '@/features/catalog/ProductPage';
 import { StorePage } from '@/features/catalog/StorePage';
@@ -183,6 +184,15 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <ProductFormPage />
+      </RequireAuth>
+    ),
+  },
+  // Notificações (K04): só com sessão; sem ela, o sino leva a entrar e volta aqui.
+  {
+    path: '/notificacoes',
+    element: (
+      <RequireAuth>
+        <NotificationsPage />
       </RequireAuth>
     ),
   },

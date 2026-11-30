@@ -164,13 +164,14 @@ describe('HomePage (C01)', () => {
     expect(screen.queryByText('Disponível em breve')).not.toBeInTheDocument();
   });
 
-  it('o cabeçalho tem o logótipo, as notificações («Disponível em breve») e o carrinho', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('o cabeçalho tem o logótipo, as notificações e o carrinho', () => {
     renderHome();
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('img', { name: 'PAIÁ' })).toBeInTheDocument();
-    await user.click(within(header).getByRole('button', { name: 'Notificações' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: /^Notificações/ })).toHaveAttribute(
+      'href',
+      '/notificacoes',
+    );
     expect(within(header).getByRole('link', { name: 'Carrinho' })).toHaveAttribute(
       'href',
       '/carrinho',

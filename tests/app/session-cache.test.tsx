@@ -1,13 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyProfile } from '@/features/auth/api';
 
 const mocks = vi.hoisted(() => {
   const state: { listener?: (event: string, session: unknown) => void } = {};
+  const channels: { name: string }[] = [];
+  const channel = vi.fn((name: string) => {
+    const ch = { name, on: vi.fn(() => ch), subscribe: vi.fn(() => ch) };
+    channels.push(ch);
+    return ch;
+  });
   return {
     state,
+    channels,
+    channel,
+    removeChannel: vi.fn(),
     getSession: vi.fn(),
     onAuthStateChange: vi.fn((cb: (event: string, session: unknown) => void) => {
       state.listener = cb;
@@ -16,7 +25,11 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock('@/lib/supabase', () => ({
-  supabase: { auth: { getSession: mocks.getSession, onAuthStateChange: mocks.onAuthStateChange } },
+  supabase: {
+    auth: { getSession: mocks.getSession, onAuthStateChange: mocks.onAuthStateChange },
+    channel: mocks.channel,
+    removeChannel: mocks.removeChannel,
+  },
 }));
 
 const api = vi.hoisted(() => ({
@@ -26,10 +39,16 @@ const api = vi.hoisted(() => ({
   getMyProfile: vi.fn(),
 }));
 vi.mock('@/features/auth/api', () => api);
+const notificationsApi = vi.hoisted(() => ({ countUnreadNotifications: vi.fn() }));
+vi.mock('@/features/notifications/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/notifications/api')>()),
+  ...notificationsApi,
+}));
 
 import { Providers } from '@/app/providers';
 import { routes } from '@/app/router';
 import { routerFuture, routerProviderFuture } from '@/app/router-future';
+import { NotificationsButton } from '@/features/catalog/components/NotificationsButton';
 
 const profile = (fullName: string): MyProfile => ({
   fullName,
@@ -44,6 +63,8 @@ const profile = (fullName: string): MyProfile => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.channels.length = 0;
+  notificationsApi.countUnreadNotifications.mockResolvedValue(0);
 });
 
 describe('cache do perfil entre sessões', () => {
@@ -106,5 +127,32 @@ describe('cache do perfil entre sessões', () => {
     expect(client.getQueryData(['seller', 'products', 'all'])).toBeUndefined();
     expect(client.getQueryData(['me', 'profile', 'user-a'])).toBeUndefined();
     expect(client.getQueryData(['catalog', 'categories'])).toBeUndefined();
+  });
+
+  it('ao trocar de conta, o canal do Realtime muda e o sino não mostra os números da anterior', async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: { user: { id: 'user-a' } } } });
+    notificationsApi.countUnreadNotifications.mockResolvedValueOnce(3);
+    render(
+      <Providers>
+        <MemoryRouter>
+          <NotificationsButton />
+        </MemoryRouter>
+      </Providers>,
+    );
+    expect(await screen.findByRole('link', { name: 'Notificações, 3 por ler' })).toBeVisible();
+    expect(mocks.channel).toHaveBeenCalledWith('notifications:user-a');
+    const first = mocks.channels[0];
+
+    let resolveB!: (n: number) => void;
+    notificationsApi.countUnreadNotifications.mockReturnValueOnce(
+      new Promise<number>((r) => (resolveB = r)),
+    );
+    act(() => mocks.state.listener?.('SIGNED_IN', { user: { id: 'user-b' } }));
+    await waitFor(() => expect(mocks.removeChannel).toHaveBeenCalledWith(first));
+    expect(mocks.channel).toHaveBeenLastCalledWith('notifications:user-b');
+    expect(screen.getByRole('link', { name: 'Notificações' })).toBeVisible();
+
+    await act(async () => resolveB(1));
+    expect(await screen.findByRole('link', { name: 'Notificações, 1 por ler' })).toBeVisible();
   });
 });
