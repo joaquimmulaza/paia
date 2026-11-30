@@ -610,8 +610,9 @@ grant execute on function public.get_my_cart() to authenticated;
 --      o mesmo request_id não dão 23505 (a segunda espera e devolve o grupo)
 --      e o limite de 10 por hora não é ultrapassado por chamadas ao mesmo
 --      tempo.
---    * Stock: os produtos são bloqueados por ordem de id (sem bloqueio mútuo
---      entre dois checkouts) e o desconto é guardado (stock >= q), por isso
+--    * Stock: os produtos são bloqueados por ordem de id, antes das linhas
+--      do carrinho (sem bloqueio mútuo entre dois checkouts, nem com quem
+--      apaga um produto) e o desconto é guardado (stock >= q), por isso
 --      dois compradores pelo último item dão um pedido e um OUT_OF_STOCK.
 --    * Erros (P0001; o produto em detail): NOT_AUTHENTICATED, RATE_LIMITED,
 --      CART_EMPTY, INVALID_DELIVERY (lista mal formada, falta ou sobra uma
@@ -751,7 +752,7 @@ begin
     end if;
     begin
       v_at := v_at_text::timestamptz;
-    exception when datetime_field_overflow or invalid_datetime_format then
+    exception when datetime_field_overflow or invalid_datetime_format or invalid_time_zone_displacement_value then
       raise exception using errcode = 'P0001', message = 'INVALID_TIME';
     end;
     if v_at < now() or v_at >= private.luanda_end_of_today() then
@@ -803,6 +804,7 @@ declare
   v_order uuid;
   v_cart jsonb;
   v_total numeric;
+  v_locked uuid[];
 begin
   if p_request_id is null then
     raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
@@ -823,21 +825,40 @@ begin
     raise exception using errcode = 'P0001', message = 'RATE_LIMITED';
   end if;
 
-  -- 3. O carrinho e as lojas de p_deliveries. As linhas lidas ficam
-  --    bloqueadas até ao fim e numa cópia (v_cart): uma linha nova que entre
-  --    entretanto não é comprada nem apagada.
+  -- 3. Bloqueia primeiro os produtos do carrinho, por ordem de id, e só
+  --    depois as linhas do carrinho. É a mesma ordem de quem apaga um
+  --    produto (o produto, depois as linhas de cart_items em cascata): na
+  --    ordem inversa, um checkout e um vendedor a apagar um produto podiam
+  --    bloquear-se um ao outro. A cópia do carrinho (v_cart) fica só com as
+  --    linhas cujo produto está bloqueado: uma linha nova que entre entretanto
+  --    não é comprada nem apagada. As linhas lidas ficam bloqueadas até ao
+  --    fim.
+  select coalesce(array_agg(x.id order by x.id), '{}') into v_locked
+    from (select p.id
+            from public.products p
+           where p.id in (select c.product_id from public.cart_items c where c.user_id = v_uid)
+           order by p.id
+             for update of p) x;
+
   select jsonb_agg(jsonb_build_object('product_id', x.product_id, 'store_id', x.store_id, 'quantity', x.quantity))
     into v_cart
     from (select c.product_id, p.store_id, c.quantity
             from public.cart_items c
             join public.products p on p.id = c.product_id
-           where c.user_id = v_uid
+           where c.user_id = v_uid and c.product_id = any (v_locked)
              for update of c) x;
   if v_cart is null then
     raise exception using errcode = 'P0001', message = 'CART_EMPTY';
   end if;
 
   if p_deliveries is null or jsonb_typeof(p_deliveries) <> 'array' then
+    raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
+  end if;
+  -- Nunca mais elementos do que lojas no carrinho: recusa logo uma lista
+  -- longa, antes de validar cada elemento.
+  if jsonb_array_length(p_deliveries) >
+     (select count(distinct cc.store_id)
+        from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer)) then
     raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
   end if;
   for v_item in select e from jsonb_array_elements(p_deliveries) as e loop
@@ -865,14 +886,14 @@ begin
     raise exception using errcode = 'P0001', message = 'INVALID_DELIVERY';
   end if;
 
-  -- 4. Bloqueia os produtos por ordem de id: listados e de outra loja.
+  -- 4. Os produtos (já bloqueados no passo 3) estão listados e são de
+  --    outra loja.
   for v_product in
     select p.id, s.owner_id
       from public.products p
       join public.stores s on s.id = p.store_id
      where p.id in (select cc.product_id from jsonb_to_recordset(v_cart) as cc(product_id uuid, store_id uuid, quantity integer))
      order by p.id
-       for update of p
   loop
     if not public.is_listed_product(v_product.id) then
       raise exception using errcode = 'P0001', message = 'PRODUCT_UNAVAILABLE', detail = v_product.id::text;
@@ -915,7 +936,7 @@ begin
   end loop;
 
   -- 7. O grupo e um pedido por loja.
-  select regexp_split_to_array(pr.full_name, ' ') into v_name from public.profiles pr where pr.id = v_uid;
+  select regexp_split_to_array(btrim(pr.full_name), '\s+') into v_name from public.profiles pr where pr.id = v_uid;
   v_display_name := v_name[1] || case when cardinality(v_name) > 1 then ' ' || upper(left(v_name[2], 1)) || '.' else '' end;
 
   insert into public.checkout_groups (buyer_id, request_id)

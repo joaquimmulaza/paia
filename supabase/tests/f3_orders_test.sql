@@ -11,7 +11,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(181);
+select plan(185);
 
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
@@ -576,6 +576,8 @@ select throws_ok($$ select private.validate_delivery('{"mode": "arrange", "prefe
   'P0001', 'INVALID_TIME', '(j) uma hora sem fuso dá INVALID_TIME');
 select throws_ok($$ select private.validate_delivery('{"mode": "arrange", "preferred_at": "amanhã"}') $$,
   'P0001', 'INVALID_TIME', '(j) uma hora ilegível dá INVALID_TIME');
+select throws_ok($$ select private.validate_delivery('{"mode": "arrange", "preferred_at": "2026-11-30T10:00+16"}') $$,
+  'P0001', 'INVALID_TIME', '(j) um fuso fora do intervalo (+16) dá INVALID_TIME, sem 22009 cru');
 select throws_ok($$ select private.validate_delivery(jsonb_build_object('mode', 'arrange', 'preferred_at', private.luanda_end_of_today())) $$,
   'P0001', 'INVALID_TIME', '(j) a meia-noite de hoje em Luanda já é amanhã: INVALID_TIME');
 select is((private.validate_delivery(jsonb_build_object('mode', 'arrange', 'preferred_at', now())) ->> 'preferred_at')::timestamptz,
@@ -671,6 +673,23 @@ select results_eq(
             ('30000000-0000-0000-0000-000000000002'::uuid, 'order_new', null, null) $$,
   '(j) uma notificação order_new ao dono de cada loja, só com o pedido');
 
+-- (j.3b) Um full_name com espaços repetidos (gravado aqui sem os triggers,
+--        que normalizariam o nome) dá na mesma «Marta S.».
+select pg_temp.signup('30000000-0000-0000-0000-000000000008', 'f3.marta2@exemplo.test', 'student');
+set local session_replication_role = replica;
+update public.profiles set full_name = 'Marta   Sousa' where id = '30000000-0000-0000-0000-000000000008';
+set local session_replication_role = origin;
+set local role authenticated;
+select pg_temp.as_user('30000000-0000-0000-0000-000000000008');
+select public.add_to_cart('3a000000-0000-0000-0000-000000000004', 1);
+select lives_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'))) $$,
+  '(j) o checkout com um nome de espaços repetidos é aceite');
+reset role;
+select is((select buyer_display_name from public.orders where buyer_id = '30000000-0000-0000-0000-000000000008'),
+  'Marta S.', '(j) «Marta  Sousa» (espaços repetidos) dá «Marta S.»');
+update public.products set stock = 9996 where id = '3a000000-0000-0000-0000-000000000004';
+
 -- (j.4) A mesma chamada repetida (duplo toque): o mesmo grupo, nada de novo.
 set local role authenticated;
 select pg_temp.as_user('30000000-0000-0000-0000-000000000005');
@@ -705,6 +724,11 @@ select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build
     pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange'),
     pg_temp.dlv(gen_random_uuid(), 100, 'arrange'))) $$,
   'P0001', 'INVALID_DELIVERY', '(j) uma loja a mais em p_deliveries dá INVALID_DELIVERY');
+select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
+    pg_temp.dlv('3b000000-0000-0000-0000-000000000002', 200, 'arrange', p_at => now() - interval '1 day'),
+    pg_temp.dlv(gen_random_uuid(), 100, 'arrange'))) $$,
+  'P0001', 'INVALID_DELIVERY', '(j) mais elementos do que lojas no carrinho dá INVALID_DELIVERY antes de validar cada um');
 select throws_ok($$ select public.create_checkout(gen_random_uuid(), jsonb_build_array(
     pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
     pg_temp.dlv('3b000000-0000-0000-0000-000000000001', 1300, 'arrange'),
