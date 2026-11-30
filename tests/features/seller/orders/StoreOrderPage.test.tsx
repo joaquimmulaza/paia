@@ -173,6 +173,36 @@ describe('StoreOrderPage · pedido novo (V08)', () => {
     await waitFor(() => expect(api.getStoreOrder).toHaveBeenCalledTimes(2));
   });
 
+  it('depois de aceitar, o foco vai para o estado do pedido aceite', async () => {
+    const user = userEvent.setup();
+    api.getStoreOrder
+      .mockResolvedValueOnce(pendingOrder())
+      .mockResolvedValue(acceptedOrder({ code: 'C4D8P2' }));
+    mount();
+    await user.click(await screen.findByRole('button', { name: 'Aceitar pedido' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'Aceite' })).toHaveFocus(),
+    );
+  });
+
+  it('o pedido que mudou para cancelado anuncia na mesma região de estado', async () => {
+    const user = userEvent.setup();
+    api.acceptOrder.mockRejectedValue(new RpcError(MESSAGES.orderChanged, 'INVALID_TRANSITION'));
+    api.getStoreOrder
+      .mockResolvedValueOnce(pendingOrder())
+      .mockResolvedValue(
+        pendingOrder({ status: 'cancelled', cancelledBy: 'buyer', lastProposalId: 1 }),
+      );
+    mount();
+    const button = await screen.findByRole('button', { name: 'Aceitar pedido' });
+    const region = screen.getByRole('status');
+    await user.click(button);
+    await screen.findByRole('heading', { level: 2, name: 'Cancelado' });
+    await waitFor(() => expect(region).toHaveTextContent(MESSAGES.orderChanged));
+    expect(region).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Cancelado' })).toHaveFocus();
+  });
+
   it('uma loja que deixou de estar aprovada mostra a mensagem do F2', async () => {
     const user = userEvent.setup();
     api.acceptOrder.mockRejectedValue(

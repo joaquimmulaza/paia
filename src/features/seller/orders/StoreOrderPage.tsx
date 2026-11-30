@@ -237,12 +237,14 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
 
   return (
     <>
+      {/* Num sítio fixo, fora dos ramos «novo» e «em curso»: quando o pedido muda de ramo, a
+          região é a mesma e o leitor de ecrã anuncia o texto novo. */}
+      {notices}
       {pending ? (
         <NewOrder
           order={order}
           now={now}
           headingRef={headingRef}
-          notices={notices}
           onAct={act}
           onReject={() => setSheet('reject')}
         />
@@ -259,7 +261,6 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
           >
             {!closed && <OrderSteps status={order.status} labels={SELLER_STEPS} />}
           </OrderStatusCard>
-          {notices}
           <ActiveOrder
             order={order}
             now={now}
@@ -313,14 +314,12 @@ function NewOrder({
   order,
   now,
   headingRef,
-  notices,
   onAct,
   onReject,
 }: {
   order: OrderDetail;
   now: Date;
   headingRef: React.Ref<HTMLHeadingElement>;
-  notices: ReactNode;
   onAct: (run: () => Promise<void>) => Promise<void>;
   onReject: () => void;
 }) {
@@ -380,8 +379,6 @@ function NewOrder({
         <Lines order={order} />
         <p className={smallClass}>O stock já está reservado. Volta à loja se rejeitares.</p>
       </section>
-
-      {notices}
 
       <section
         aria-labelledby={`${id}-where`}
