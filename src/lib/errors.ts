@@ -4,6 +4,10 @@ export const MESSAGES = {
   signUpFailed: 'Não foi possível criar a conta. Se já tens conta, entra.',
   signUpDataRejected: 'Não foi possível criar a conta. Revê os dados e tenta outra vez.',
   emailNotConfirmed: 'Confirma o teu email antes de entrares.',
+  /** K02b e K01d: depois de reenviar a ligação de confirmação. */
+  confirmResent: 'Enviámos outra ligação.',
+  /** Depois de abrir a ligação de confirmação (`/confirmar`). */
+  emailConfirmed: 'Email confirmado. Já entraste.',
   weakPassword: 'Pelo menos 8 caracteres.',
   notFound: 'Não encontrámos o que procuras.',
   notAllowed: 'Não tens permissão para fazer isto.',

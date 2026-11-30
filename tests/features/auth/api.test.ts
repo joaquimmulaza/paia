@@ -9,6 +9,7 @@ const { auth, rpc } = vi.hoisted(() => ({
     setSession: vi.fn(),
     getSession: vi.fn(),
     updateUser: vi.fn(),
+    resend: vi.fn(),
   },
   rpc: vi.fn(),
 }));
@@ -19,6 +20,7 @@ import {
   hasRecoverySession,
   LINK_EXPIRED,
   requestPasswordReset,
+  resendConfirmation,
   signIn,
   signOut,
   signUp,
@@ -61,8 +63,25 @@ describe('signUp', () => {
             class_group: 'A',
           },
         },
+        emailRedirectTo: `${window.location.origin}/confirmar`,
       },
     });
+  });
+
+  it('sem sessão (confirmação de email ligada) devolve «confirm-email»', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBe('confirm-email');
+  });
+
+  it('com sessão (confirmação desligada) devolve «signed-in»', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: { access_token: 't' } },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBe('signed-in');
   });
 
   it('não envia academic para professores', async () => {
@@ -118,12 +137,40 @@ describe('signUp', () => {
       data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: null },
       error: null,
     });
-    await expect(signUp(student)).resolves.toBeUndefined();
+    await expect(signUp(student)).resolves.toBe('confirm-email');
   });
 
   it('erros de rede também dão mensagem genérica', async () => {
     auth.signUp.mockRejectedValue(new TypeError('fetch failed 127.0.0.1'));
     await expect(signUp(student)).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+  });
+});
+
+describe('resendConfirmation', () => {
+  it('pede outra ligação de registo com o redirect para /confirmar', async () => {
+    auth.resend.mockResolvedValue({ error: null });
+    await resendConfirmation('maria@example.com');
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'maria@example.com',
+      options: { emailRedirectTo: `${window.location.origin}/confirmar` },
+    });
+  });
+
+  it('o limite do GoTrue dá a mensagem do limite', async () => {
+    auth.resend.mockResolvedValue({
+      error: { code: 'over_email_send_rate_limit', status: 429, message: 'x' },
+    });
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('outro erro do GoTrue ou falha de rede dão a mensagem genérica', async () => {
+    auth.resend.mockResolvedValue({ error: { status: 500, message: 'boom 10.0.0.1' } });
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+    auth.resend.mockRejectedValue(new TypeError('fetch failed'));
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
   });
 });
 
