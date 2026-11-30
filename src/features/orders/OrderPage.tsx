@@ -2,6 +2,7 @@
 // C11c), entregue (C12) e rejeitado ou cancelado (C13). As transições passam pelas funções do
 // servidor; um INVALID_TRANSITION ou STALE_PROPOSAL relê o pedido e anuncia «Este pedido mudou.»
 import { CircleAlert, Clock, MapPin } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
@@ -42,6 +43,7 @@ import {
   useConfirmReceived,
   useMyOrder,
   useOrderContacts,
+  orderKeys,
   useProposeLocation,
 } from './queries';
 import type { DeliveryProposal, OrderDetail, ProposalInput } from './types';
@@ -57,7 +59,14 @@ function errorText(e: unknown): string {
   return e instanceof Error && e.message ? e.message : MESSAGES.generic;
 }
 
-type Notice = { kind: 'status' | 'alert'; text: string } | null;
+/**
+ * Um aviso fica preso à versão do pedido (estado e última proposta) em que foi dado: quando o
+ * pedido muda por outra via, o aviso deixa de se mostrar.
+ */
+type Notice = { kind: 'status' | 'alert'; text: string; version: string } | null;
+
+const versionOf = (o: Pick<OrderDetail, 'status' | 'lastProposalId'>) =>
+  `${o.status}:${o.lastProposalId ?? ''}`;
 
 const kicker = 'm-0 font-display text-label font-bold tracking-[0.08em] uppercase';
 
@@ -94,7 +103,7 @@ export function OrderPage() {
         />
       )}
       {notFound && <NotFoundState text="Este pedido não existe ou não é teu." />}
-      {order && <OrderView order={order} />}
+      {order && <OrderView order={order} queryCode={codigo} />}
     </PageShell>
   );
 }
@@ -104,9 +113,12 @@ function lastBuyerProposal(order: OrderDetail): DeliveryProposal | undefined {
   return [...order.proposals].reverse().find((p) => p.byRole === 'buyer');
 }
 
-/** A folha C11b começa com o último local que o comprador pediu (nunca «Combinar»). */
-function proposalDraft(order: OrderDetail): DeliveryDraft {
-  const last = lastBuyerProposal(order);
+/**
+ * A folha C11b começa com o último local que o comprador pediu, ou com o local combinado ao
+ * mudá-lo (nunca «Combinar»).
+ */
+function proposalDraft(order: OrderDetail, fromAgreed: boolean): DeliveryDraft {
+  const last = fromAgreed ? order.delivery : lastBuyerProposal(order);
   if (!last || last.mode === 'arrange') return emptyDraft();
   return {
     ...emptyDraft(),
@@ -117,11 +129,25 @@ function proposalDraft(order: OrderDetail): DeliveryDraft {
   };
 }
 
-function OrderView({ order }: { order: OrderDetail }) {
+function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string }) {
   const now = useNow(30_000);
+  const queryClient = useQueryClient();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [notice, setNotice] = useState<Notice>(null);
-  const [sheet, setSheet] = useState<'propose' | 'cancel' | null>(null);
+  const [notice, setNoticeState] = useState<Notice>(null);
+  const [sheet, setSheetState] = useState<'propose' | 'change' | 'cancel' | null>(null);
+  const version = versionOf(order);
+  const shown = notice && notice.version === version ? notice : null;
+
+  /** O aviso fica preso ao pedido já relido (a mutação espera a releitura antes de acabar). */
+  function setNotice(kind: 'status' | 'alert', text: string) {
+    const fresh = queryClient.getQueryData<OrderDetail | null>(orderKeys.myOrder(queryCode));
+    setNoticeState({ kind, text, version: fresh ? versionOf(fresh) : version });
+  }
+
+  function setSheet(next: 'propose' | 'change' | 'cancel' | null) {
+    if (next) setNoticeState(null);
+    setSheetState(next);
+  }
   // Depois de uma ação feita numa folha, o foco vai para o estado, não para quem a abriu.
   const focusStateOnClose = useRef(false);
 
@@ -140,30 +166,31 @@ function OrderView({ order }: { order: OrderDetail }) {
 
   /** «Aceitar» e «Confirmar que recebi»: o resultado é anunciado e o foco vai para o estado. */
   async function act(run: () => Promise<void>, onTime?: string) {
-    setNotice(null);
+    // Limpa primeiro: o mesmo texto duas vezes seguidas volta a ser anunciado.
+    setNoticeState(null);
     try {
       await run();
       focusState();
     } catch (e) {
       if (orderChanged(e)) {
-        setNotice({ kind: 'status', text: MESSAGES.orderChanged });
+        setNotice('status', MESSAGES.orderChanged);
         focusState();
       } else if (onTime && e instanceof RpcError && e.code === 'INVALID_TIME') {
-        setNotice({ kind: 'alert', text: onTime });
+        setNotice('alert', onTime);
       } else {
-        setNotice({ kind: 'alert', text: errorText(e) });
+        setNotice('alert', errorText(e));
       }
     }
   }
 
   /** Numa folha: fecha com o sucesso ou com o pedido mudado; os outros erros ficam na folha. */
   async function fromSheet(run: () => Promise<void>) {
-    setNotice(null);
+    setNoticeState(null);
     try {
       await run();
     } catch (e) {
       if (!orderChanged(e)) throw e;
-      setNotice({ kind: 'status', text: MESSAGES.orderChanged });
+      setNotice('status', MESSAGES.orderChanged);
     }
     focusStateOnClose.current = true;
     setSheet(null);
@@ -233,6 +260,7 @@ function OrderView({ order }: { order: OrderDetail }) {
           <Button
             size="sm"
             variant={timePassed ? 'primary' : 'secondary'}
+            disabled={agree.isPending}
             onClick={() => setSheet('propose')}
           >
             Propor outro
@@ -248,6 +276,14 @@ function OrderView({ order }: { order: OrderDetail }) {
         place={locationSummary(order.delivery)}
       >
         <OfferLine>{whenText(order.delivery.preferredAt, now)}</OfferLine>
+        {order.status === 'accepted' && (
+          // O local combinado só muda em «Aceite» e reabre a negociação (regra 8).
+          <OfferActions>
+            <Button size="sm" variant="secondary" onClick={() => setSheet('change')}>
+              Mudar o local
+            </Button>
+          </OfferActions>
+        )}
       </LocationOffer>
     );
   } else if (!closed) {
@@ -281,21 +317,21 @@ function OrderView({ order }: { order: OrderDetail }) {
         {!closed && <OrderSteps status={order.status} />}
       </OrderStatusCard>
 
-      {notice?.kind === 'status' && (
-        <p
-          role="status"
-          className="m-0 rounded-md border-2 border-ink bg-info-tint px-3.5 py-3 font-body text-[14px] leading-5 text-ink"
-        >
-          {notice.text}
-        </p>
-      )}
-      {notice?.kind === 'alert' && (
+      {/* Sempre presente: só o texto muda, para o leitor de ecrã o anunciar sempre. */}
+      <div role="status">
+        {shown?.kind === 'status' && (
+          <p className="m-0 rounded-md border-2 border-ink bg-info-tint px-3.5 py-3 font-body text-[14px] leading-5 text-ink">
+            {shown.text}
+          </p>
+        )}
+      </div>
+      {shown?.kind === 'alert' && (
         <div
           role="alert"
           className="flex items-start gap-2.5 rounded-md border-2 border-ink bg-danger-tint px-3.5 py-3 font-body text-body text-ink"
         >
           <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-danger" />
-          <p className="m-0">{notice.text}</p>
+          <p className="m-0">{shown.text}</p>
         </div>
       )}
 
@@ -383,12 +419,22 @@ function OrderView({ order }: { order: OrderDetail }) {
       )}
 
       <ProposeLocationSheet
-        open={sheet === 'propose'}
-        onOpenChange={(open) => setSheet(open ? 'propose' : null)}
-        title="Propor outro local"
-        description={`O vendedor propôs: ${current}. Diz onde e quando te dá jeito.`}
-        initial={proposalDraft(order)}
-        footnote="O vendedor confirma ou propõe outro. O pedido continua aceite."
+        open={sheet === 'propose' || sheet === 'change'}
+        onOpenChange={(open) => {
+          if (!open) setSheet(null);
+        }}
+        {...(sheet === 'change'
+          ? {
+              title: 'Mudar o local',
+              description: `Combinado: ${locationSummary(order.delivery)} · ${whenText(order.delivery.preferredAt, now)}. Se propuseres outro, o vendedor tem de aceitar antes de preparar a entrega.`,
+              initial: proposalDraft(order, true),
+            }
+          : {
+              title: 'Propor outro local',
+              description: `O vendedor propôs: ${current}. Diz onde e quando te dá jeito.`,
+              initial: proposalDraft(order, false),
+              footnote: 'O vendedor confirma ou propõe outro. O pedido continua aceite.',
+            })}
         onSubmit={(proposal: ProposalInput) =>
           fromSheet(() => propose.mutateAsync({ orderId: order.id, proposal }))
         }

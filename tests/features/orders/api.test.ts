@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: mocks.rpc } }));
+// O setup simula o contador da navegação; aqui testa-se a api verdadeira.
+vi.unmock('@/features/orders/api');
 
 import {
   acceptOrder,

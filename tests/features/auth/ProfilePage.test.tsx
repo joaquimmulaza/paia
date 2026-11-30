@@ -12,11 +12,6 @@ const api = vi.hoisted(() => ({
 vi.mock('@/features/auth/api', () => api);
 const sellerApi = vi.hoisted(() => ({ getMyStore: vi.fn(), getMyStoreDecisions: vi.fn() }));
 vi.mock('@/features/seller/api', () => sellerApi);
-// A navegação inferior pede o contador de «Pedidos» com sessão; aqui não interessa.
-vi.mock('@/features/orders/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/orders/api')>()),
-  countMyOrdersNeedingAction: async () => 0,
-}));
 vi.mock('@/features/auth/AuthProvider', () => ({
   useAuth: () => ({ session: { user: { id: 'user-test' } }, loading: false }),
 }));

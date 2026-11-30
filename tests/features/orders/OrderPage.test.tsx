@@ -143,8 +143,10 @@ describe('OrderPage · aceite com contraproposta (C11)', () => {
     api.agreeLocation.mockRejectedValue(new RpcError(MESSAGES.orderChanged, 'INVALID_TRANSITION'));
     renderOrder();
     await user.click(await screen.findByRole('button', { name: 'Aceitar' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Este pedido mudou. Atualizámos o estado.',
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Este pedido mudou. Atualizámos o estado.',
+      ),
     );
     await waitFor(() => expect(api.getMyOrder).toHaveBeenCalledTimes(2));
   });
@@ -154,7 +156,9 @@ describe('OrderPage · aceite com contraproposta (C11)', () => {
     api.agreeLocation.mockRejectedValue(new RpcError(MESSAGES.orderChanged, 'STALE_PROPOSAL'));
     renderOrder();
     await user.click(await screen.findByRole('button', { name: 'Aceitar' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(MESSAGES.orderChanged);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(MESSAGES.orderChanged),
+    );
   });
 
   it('um INVALID_TIME ao aceitar diz que a hora já passou', async () => {
@@ -346,7 +350,9 @@ describe('OrderPage · cancelar (C11c)', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar pedido' }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('status')).toHaveTextContent(MESSAGES.orderChanged);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(MESSAGES.orderChanged),
+    );
     await waitFor(() => expect(api.getMyOrder).toHaveBeenCalledTimes(2));
   });
 
@@ -510,4 +516,109 @@ describe('OrderPage · não encontrado', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Este pedido não existe ou não é teu.')).toBeInTheDocument();
   });
+});
+
+describe('OrderPage · revisão da Task 9', () => {
+  it('a região de estado existe sempre e anuncia «Este pedido mudou.» duas vezes seguidas', async () => {
+    const user = userEvent.setup();
+    api.agreeLocation.mockRejectedValue(new RpcError(MESSAGES.orderChanged, 'STALE_PROPOSAL'));
+    renderOrder();
+    await statusHeading();
+    const region = screen.getByRole('status');
+    expect(region).toHaveTextContent('');
+    await user.click(screen.getByRole('button', { name: 'Aceitar' }));
+    await waitFor(() => expect(region).toHaveTextContent(MESSAGES.orderChanged));
+    await user.click(screen.getByRole('button', { name: 'Aceitar' }));
+    // O mesmo nó: o texto é limpo e volta a ser escrito.
+    await waitFor(() => expect(api.agreeLocation).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('status')).toBe(region));
+    await waitFor(() => expect(region).toHaveTextContent(MESSAGES.orderChanged));
+  });
+
+  it('o aviso some quando uma folha abre', async () => {
+    const user = userEvent.setup();
+    api.agreeLocation.mockRejectedValue(new RpcError(MESSAGES.generic, 'NETWORK'));
+    renderOrder();
+    await user.click(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(MESSAGES.generic);
+    await user.click(screen.getByRole('button', { name: 'Propor outro' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('o aviso some quando o pedido muda de estado por outra via', async () => {
+    const user = userEvent.setup();
+    api.agreeLocation.mockRejectedValue(new RpcError(MESSAGES.generic, 'NETWORK'));
+    const { queryClient } = renderOrder();
+    await user.click(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    api.getMyOrder.mockResolvedValue(
+      detail({ status: 'ready_for_handover', agreementStatus: 'agreed', delivery: agreedDelivery }),
+    );
+    await queryClient.invalidateQueries();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'Pronto' })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('«Propor outro» fica desativado enquanto «Aceitar» está a correr', async () => {
+    const user = userEvent.setup();
+    api.agreeLocation.mockReturnValue(new Promise(() => {}));
+    renderOrder();
+    await user.click(await screen.findByRole('button', { name: 'Aceitar' }));
+    expect(screen.getByRole('button', { name: 'Propor outro' })).toBeDisabled();
+  });
+
+  it('concluído: os cinco passos feitos, nenhum atual', async () => {
+    api.getMyOrder.mockResolvedValue(
+      detail({ status: 'completed', agreementStatus: 'agreed', delivery: agreedDelivery }),
+    );
+    renderOrder();
+    const steps = await screen.findByRole('list', { name: 'Passos do pedido' });
+    const items = within(steps).getAllByRole('listitem');
+    expect(items.filter((i) => i.hasAttribute('aria-current'))).toHaveLength(0);
+    expect(items.every((i) => i.querySelector('svg'))).toBe(true);
+  });
+});
+
+describe('OrderPage · mudar o local combinado', () => {
+  it('em Aceite com o local combinado, «Mudar o local» abre a folha e propõe', async () => {
+    const user = userEvent.setup();
+    api.getMyOrder.mockResolvedValue(
+      detail({ status: 'accepted', agreementStatus: 'agreed', delivery: agreedDelivery }),
+    );
+    renderOrder();
+    const offer = await screen.findByRole('region', { name: 'Local combinado' });
+    await user.click(within(offer).getByRole('button', { name: 'Mudar o local' }));
+    const dialog = screen.getByRole('dialog', { name: 'Mudar o local' });
+    expect(dialog).toHaveAccessibleDescription(
+      'Combinado: Entrega na sala · B · 12 · Hoje, 12:00. Se propuseres outro, o vendedor tem de aceitar antes de preparar a entrega.',
+    );
+    expect(within(dialog).getByLabelText('Sala')).toHaveValue('12');
+    await user.clear(within(dialog).getByLabelText('Sala'));
+    await user.type(within(dialog).getByLabelText('Sala'), '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar proposta' }));
+    expect(api.proposeLocation).toHaveBeenCalledWith('o1', {
+      mode: 'classroom',
+      building: 'B',
+      room: '20',
+      meetingPoint: null,
+      preferredAt: null,
+      message: null,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each(['ready_for_handover', 'delivered', 'completed'] as const)(
+    'em %s não há «Mudar o local»',
+    async (status) => {
+      api.getMyOrder.mockResolvedValue(
+        detail({ status, agreementStatus: 'agreed', delivery: agreedDelivery }),
+      );
+      renderOrder();
+      await screen.findByRole('region', { name: 'Local combinado' });
+      expect(screen.queryByRole('button', { name: 'Mudar o local' })).not.toBeInTheDocument();
+    },
+  );
 });

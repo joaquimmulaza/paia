@@ -9,11 +9,13 @@ import { cn } from '@/lib/utils';
 export function OrderSteps({ status }: { status: OrderStatus }) {
   const current = currentStep(status);
   if (current === null) return null;
+  // Concluído: os cinco passos feitos, nenhum atual.
+  const finished = status === 'completed';
   return (
     <ol aria-label="Passos do pedido" className="m-0 grid list-none grid-cols-5 gap-1 p-0">
       {STEPS.map((label, i) => {
-        const done = i < current;
-        const isCurrent = i === current;
+        const done = finished || i < current;
+        const isCurrent = !finished && i === current;
         return (
           <li
             key={label}

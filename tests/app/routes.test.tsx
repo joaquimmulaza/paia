@@ -57,6 +57,7 @@ vi.mock('@/features/seller/api', () => seller);
 
 const orders = vi.hoisted(() => ({
   listMyOrders: vi.fn(async () => ({ items: [], next: null })),
+  // Este ficheiro tem o seu próprio mock da api, que substitui o do setup.
   countMyOrdersNeedingAction: vi.fn(async () => 0),
 }));
 vi.mock('@/features/orders/api', async (importOriginal) => ({
