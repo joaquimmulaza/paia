@@ -8,8 +8,8 @@
 
 - **Fase atual:** F3 · Pedidos, **desenho aprovado** pelo responsável em 2026-11-28 (`docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
-- **Tarefa seguinte:** Task 11 (notificações: K04, sino e contadores em tempo real). Faltam as Tasks 11 e 12 e a revisão final do branch.
-- **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com a Task 10 feita. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
+- **Tarefa seguinte:** Task 12 (ponta a ponta, seed, axe, README). Faltam a Task 12 e a revisão final do branch.
+- **Trabalho a meio:** branch `f3-pedidos-vendedor` (a partir de `main` em `7cf96d6`), com as Tasks 10 e 11 feitas. Em `main` e online está o F3 até à Task 9 (ver «Online»): o comprador tem carrinho, checkout e pedidos; o vendedor só vê os pedidos recebidos depois de este branch entrar em `main`.
 - **Branches:**
   - `main` tem F0, F1, F2 e o F3 até à Task 9;
   - `f3-pedidos-vendedor` tem as Tasks 10 a 12 do F3 (em curso);
@@ -94,6 +94,7 @@ Os hashes são os de `main`; o branch `f1-catalogo` tem os mesmos commits com ou
 | 8. Carrinho e checkout (C06–C09, C07b, S02) | `d6fc31d`, `348b4d0` |
 | 9. Pedidos do comprador (C10–C13, C11b, C11c, K06) | `de77456`, `72d61cc` |
 | 10. Pedidos do vendedor (V04, V04c, V07–V09, V08b, V09b, V09c) | `f6af593` (branch `f3-pedidos-vendedor`) |
+| 11. Notificações (K04, sino e contadores em tempo real) | `8df68fe` (branch `f3-pedidos-vendedor`) |
 | 1. Desenhos em falta no canvas (página «Lote 6 · F3 · Pedidos»: C07b, C11b, C11c, V08b/V09b, V09c, V04c/X04, K01b/K01c, X03) | sem commit; aprovados pelo responsável em 2026-11-28, incluindo os três pontos da X03 (código com 6 caracteres, datas «Hoje/Ontem» em todo o lado, «Tive um problema» e «Avaliar» até ao F4) |
 
 ### F2 · Vender (branch `f2-vender`, em revisão)
@@ -246,6 +247,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling (Task 10): o V07 mostra uma lista por separador (o canvas mostra «Novos» e «Em curso» juntos); os números dos separadores vêm de `count_store_orders` — custo: nenhum.
 - Ruling (Task 10): no V04, os contadores dos pedidos ficam numa linha própria (2) por cima dos três dos produtos do F2; «Precisa de ti» só aparece com pedidos novos e mostra até 5, sem as propostas de local do comprador (essas aparecem no V07, «O comprador propôs outro local») — custo: o vendedor só vê a proposta do comprador pela notificação ou pelo V07.
 - Ruling (Task 10): no V09c, «Estava combinado:» passou a «Antes: [proposta anterior]», porque a proposta anterior pode não ter sido combinada — custo: nenhum.
+- Ruling (Task 11): sem sessão, o sino é a ligação a `/notificacoes`, que pede para entrar e volta (o `RequireAuth`); não abre a C06, cujo texto é sobre comprar um produto — custo: o visitante vê o ecrã de entrar em vez da folha.
+- Ruling (Task 11): as notificações novas ficam em brand-tint e a negrito, com «Não lida» só para os leitores de ecrã (o `p-sr` do canvas); tocar marca como lida sem esperar e abre o destino — custo: se a marcação falhar, a notificação volta a aparecer por ler.
+- Ruling (Task 11): dicas novas por baixo da frase: «Aceita ou rejeita.» (pedido novo) e «Confirma ou propõe outro.» (local proposto pelo comprador); «A tua loja precisa de correções.» abre `/vender/estado` — custo: nenhum.
+- Ruling (Task 11): o canal do Realtime monta-se em `Providers` (componente `NotificationsRealtime`, com o id da sessão); a troca de conta limpa a cache e muda o canal — custo: nenhum.
 - Ruling (Task 10): a folha de proposta do vendedor chama-se «Mudar o local» com o local combinado e «Propor outro local» nos outros casos, começa no local atual sem hora e só oferece sala e ponto de encontro — custo: nenhum.
 
 ## Pontos adiados
