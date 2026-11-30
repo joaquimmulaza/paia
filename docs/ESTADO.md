@@ -259,6 +259,13 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling (Task 11): o canal do Realtime monta-se em `Providers` (componente `NotificationsRealtime`, com o id da sessão); a troca de conta limpa a cache e muda o canal — custo: nenhum.
 - Ruling (Task 10): a folha de proposta do vendedor chama-se «Mudar o local» com o local combinado e «Propor outro local» nos outros casos, começa no local atual sem hora e só oferece sala e ponto de encontro — custo: nenhum.
 
+### Ícone da aplicação (antecipado do F5, 2026-11-30, pedido do responsável)
+
+- Feito no branch `claude/confident-allen-fe3gap`: a marca recortada do logótipo (só o elemento gráfico, sem a palavra) em `design/paia-mark.png`, os ícones em `public/icons/` (192, 512, maskable 512 com 20 % de margem, apple-touch 180, favicon 32), `public/manifest.webmanifest` com os valores do §14 e as ligações no `index.html`. Teste: `tests/app/pwa-icons.test.ts`.
+- Ruling: os ícones geram-se com `python3 scripts/pwa-icons.py` (Pillow), a partir de `Orange Community Mark and PAIÁ Logo.png`: o branco do fundo passa a transparente por «cor para alfa» e a cor da arte recupera-se sem alterações; o projeto não tinha nenhuma biblioteca de imagem em Node — custo: regenerar precisa de Python com Pillow.
+- Ruling: margens de 10 % nos ícones «any», 14 % no apple-touch (o iOS arredonda os cantos) e 3 % no favicon, que é transparente; os outros ícones são opacos sobre `paper` — custo: nenhum.
+- Ruling: só o manifesto e os ícones; o service worker, o `vite-plugin-pwa`, a página offline (S01) e o convite de instalação (S03) continuam no F5. O Chromium já lê o manifesto sem erros nem impedimentos de instalação — custo: sem offline até ao F5.
+
 ## Pontos adiados
 
 ### Resolvidos no F2 (as linhas da secção «Para o F2» abaixo são as antigas)
@@ -311,7 +318,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 
 - Confirmação de email no registo e CAPTCHA (hoje a enumeração de emails no registo é aceite em desenvolvimento).
 - Carregamento por rota (o bundle tem mais de 700 kB) e um índice de trigramas para a pesquisa, quando o catálogo crescer.
-- Logótipo recortado e transparente; ícones da PWA.
+- Logótipo completo recortado e transparente (o cabeçalho ainda usa `paia-logo.png`). Os ícones da PWA estão feitos (2026-11-30); falta a aprovação do responsável antes do piloto (§14).
 - Análise da Lei 22/11 e textos legais (Termos, Política de privacidade).
 
 ### Menores, sem fase marcada
@@ -322,6 +329,10 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - A verificação de diferenças nos tokens e nos tipos compara a árvore de trabalho com o índice; a pré-verificação aceita `VAR=""`.
 
 ## Decisões pendentes do responsável
+
+### Pendente do responsável (ícone da PWA)
+
+- Aprovar os ícones em `public/icons/` (spec §14: «o responsável aprova-os antes do piloto»), em especial a versão maskable e a margem do apple-touch.
 
 ### Pendente do responsável (F3)
 
