@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   signUp: vi.fn(),
+  resendConfirmation: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
   getMyProfile: vi.fn(),
@@ -229,5 +230,83 @@ describe('SignUpPage (K02)', () => {
     expect(screen.getByLabelText('Palavra-passe')).toHaveAccessibleDescription(
       'Pelo menos 8 caracteres.',
     );
+  });
+
+  describe('K02b · Confirma o teu email', () => {
+    async function submitNeedingConfirmation(user: UserEvent, entry?: string) {
+      api.signUp.mockResolvedValue('confirm-email');
+      const result = mount(entry);
+      await screen.findByLabelText('Curso');
+      await fillStudent(user);
+      await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+      return result;
+    }
+
+    it('sem sessão mostra o K02b com o email escrito, foco no título, e não navega', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { router } = await submitNeedingConfirmation(user, '/criar-conta?voltar=%2Fcarrinho');
+      const heading = await screen.findByRole('heading', {
+        level: 1,
+        name: 'Confirma o teu email',
+      });
+      await waitFor(() => expect(heading).toHaveFocus());
+      expect(
+        screen.getByText(
+          (_, el) =>
+            el?.tagName === 'P' &&
+            el.textContent ===
+              'Enviámos uma ligação para estudante@exemplo.test. Abre-a neste telemóvel para ativares a conta.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Não chegou? Vê a pasta de spam ou pede outra ligação daqui a um minuto.'),
+      ).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/criar-conta');
+    });
+
+    it('«Enviar outra vez» reenvia uma só vez e confirma com «Enviámos outra ligação.»', async () => {
+      const user = userEvent.setup({ delay: null });
+      const pending = deferred();
+      api.resendConfirmation.mockReturnValue(pending.promise);
+      await submitNeedingConfirmation(user);
+      const resend = await screen.findByRole('button', { name: 'Enviar outra vez' });
+      await user.click(resend);
+      await user.click(resend);
+      expect(api.resendConfirmation).toHaveBeenCalledTimes(1);
+      expect(api.resendConfirmation).toHaveBeenCalledWith('estudante@exemplo.test');
+      await act(async () => pending.resolve());
+      expect(await screen.findByRole('status')).toHaveTextContent('Enviámos outra ligação.');
+    });
+
+    it('erro do reenvio aparece num alerta', async () => {
+      const user = userEvent.setup({ delay: null });
+      api.resendConfirmation.mockRejectedValue(
+        new Error('Pediste muitas ligações. Espera um minuto e tenta outra vez.'),
+      );
+      await submitNeedingConfirmation(user);
+      await user.click(await screen.findByRole('button', { name: 'Enviar outra vez' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+      );
+      expect(screen.queryByText('Enviámos outra ligação.')).not.toBeInTheDocument();
+    });
+
+    it('«Voltar a entrar» leva a /entrar', async () => {
+      const user = userEvent.setup({ delay: null });
+      await submitNeedingConfirmation(user);
+      await user.click(await screen.findByRole('link', { name: 'Voltar a entrar' }));
+      expect(await screen.findByText('Página de entrada')).toBeInTheDocument();
+    });
+
+    it('com sessão («signed-in») segue para ?voltar= como antes', async () => {
+      const user = userEvent.setup({ delay: null });
+      api.signUp.mockResolvedValue('signed-in');
+      const { router } = mount('/criar-conta?voltar=%2Fcarrinho');
+      await screen.findByLabelText('Curso');
+      await fillStudent(user);
+      await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+      await screen.findByText('Página do carrinho');
+      expect(router.state.location.pathname).toBe('/carrinho');
+    });
   });
 });

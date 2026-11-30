@@ -23,6 +23,7 @@ import { useDocumentTitle } from '@/lib/use-document-title';
 import { signUp } from './api';
 import { safeRedirect } from './redirect';
 import { AuthErrorAlert, errorMessage } from './AuthErrorAlert';
+import { ConfirmEmailSent } from './ConfirmEmailSent';
 import { AFFILIATION_LABEL } from './labels';
 import { signUpSchema, type Affiliation, type SignUpFormValues, type SignUpInput } from './schemas';
 
@@ -44,6 +45,8 @@ export function SignUpPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [serverError, setServerError] = useState<string | null>(null);
+  // K02b: o email da conta criada sem sessão (confirmação de email ligada).
+  const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const sending = useRef(false);
   const affiliationLabelId = useId();
   const academicHeadingId = useId();
@@ -74,7 +77,7 @@ export function SignUpPage() {
     sending.current = true;
     setServerError(null);
     try {
-      await signUp(values);
+      if ((await signUp(values)) === 'confirm-email') return setConfirmEmail(values.email);
       navigate(safeRedirect(params.get('voltar')), { replace: true });
     } catch (error) {
       setServerError(errorMessage(error));
@@ -84,6 +87,8 @@ export function SignUpPage() {
   });
 
   const submitting = form.formState.isSubmitting;
+
+  if (confirmEmail) return <ConfirmEmailSent email={confirmEmail} />;
 
   const academicField = (key: AcademicKey) => (
     <FormField
