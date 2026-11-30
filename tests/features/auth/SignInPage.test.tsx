@@ -1,10 +1,11 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   signUp: vi.fn(),
   signIn: vi.fn(),
+  resendConfirmation: vi.fn(),
   signOut: vi.fn(),
   getMyProfile: vi.fn(),
 }));
@@ -103,5 +104,44 @@ describe('SignInPage (K01)', () => {
     );
     expect(screen.getByRole('link', { name: 'Continuar sem conta' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Voltar' })).toBeInTheDocument();
+  });
+
+  describe('K01d · entrar sem ter confirmado o email', () => {
+    it('mostra «Enviar outra ligação» dentro do alerta e reenvia para o email usado', async () => {
+      const user = userEvent.setup({ delay: null });
+      api.signIn.mockRejectedValue(new Error('Confirma o teu email antes de entrares.'));
+      api.resendConfirmation.mockResolvedValue(undefined);
+      mount();
+      await signInWith(user);
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Confirma o teu email antes de entrares.');
+      await user.click(within(alert).getByRole('button', { name: 'Enviar outra ligação' }));
+      expect(api.resendConfirmation).toHaveBeenCalledTimes(1);
+      expect(api.resendConfirmation).toHaveBeenCalledWith('estudante@exemplo.test');
+      expect(await screen.findByRole('status')).toHaveTextContent('Enviámos outra ligação.');
+    });
+
+    it('um erro do reenvio substitui o aviso', async () => {
+      const user = userEvent.setup({ delay: null });
+      api.signIn.mockRejectedValue(new Error('Confirma o teu email antes de entrares.'));
+      api.resendConfirmation.mockRejectedValue(new Error('Algo correu mal. Tenta outra vez.'));
+      mount();
+      await signInWith(user);
+      await user.click(await screen.findByRole('button', { name: 'Enviar outra ligação' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Algo correu mal. Tenta outra vez.',
+      );
+    });
+
+    it('outros erros não mostram o botão', async () => {
+      const user = userEvent.setup({ delay: null });
+      api.signIn.mockRejectedValue(new Error('Email ou palavra-passe errados.'));
+      mount();
+      await signInWith(user);
+      await screen.findByRole('alert');
+      expect(
+        screen.queryByRole('button', { name: 'Enviar outra ligação' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

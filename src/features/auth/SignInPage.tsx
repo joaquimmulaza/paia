@@ -1,5 +1,6 @@
 // Ecrã K01 · Entrar.
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Check } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,7 +17,8 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useDocumentTitle } from '@/lib/use-document-title';
-import { signIn } from './api';
+import { MESSAGES } from '@/lib/errors';
+import { resendConfirmation, signIn } from './api';
 import { AuthErrorAlert, errorMessage } from './AuthErrorAlert';
 import { safeRedirect } from './redirect';
 import { signInSchema, type SignInInput } from './schemas';
@@ -28,6 +30,10 @@ export function SignInPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const sending = useRef(false);
+  // K01d: o email com que se tentou entrar, quando o GoTrue diz que ainda não foi confirmado.
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resent, setResent] = useState(false);
 
   const form = useForm<SignInInput>({
     resolver: zodResolver(signInSchema),
@@ -40,15 +46,37 @@ export function SignInPage() {
     if (sending.current) return;
     sending.current = true;
     setServerError(null);
+    setUnconfirmedEmail(null);
+    setResent(false);
     try {
       await signIn(values);
       navigate(safeRedirect(params.get('voltar')), { replace: true });
     } catch (error) {
-      setServerError(errorMessage(error));
+      const message = errorMessage(error);
+      setServerError(message);
+      if (message === MESSAGES.emailNotConfirmed) setUnconfirmedEmail(values.email);
     } finally {
       sending.current = false;
     }
   });
+
+  async function resend() {
+    if (!unconfirmedEmail || sending.current) return;
+    sending.current = true;
+    setResending(true);
+    try {
+      await resendConfirmation(unconfirmedEmail);
+      setServerError(null);
+      setUnconfirmedEmail(null);
+      setResent(true);
+    } catch (error) {
+      setUnconfirmedEmail(null);
+      setServerError(errorMessage(error));
+    } finally {
+      sending.current = false;
+      setResending(false);
+    }
+  }
 
   const submitting = form.formState.isSubmitting;
 
@@ -115,7 +143,24 @@ export function SignInPage() {
             <Link to="/esqueci">Esqueci-me da palavra-passe</Link>
           </Button>
 
-          <AuthErrorAlert message={serverError} />
+          <AuthErrorAlert
+            message={serverError}
+            action={
+              unconfirmedEmail ? (
+                <Button variant="secondary" className="w-full" loading={resending} onClick={resend}>
+                  Enviar outra ligação
+                </Button>
+              ) : null
+            }
+          />
+          <div role="status">
+            {resent ? (
+              <p className="m-0 flex items-start gap-2.5 rounded-md border-2 border-ink bg-success-tint px-3.5 py-3 font-body text-body text-ink">
+                <Check aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                {MESSAGES.confirmResent}
+              </p>
+            ) : null}
+          </div>
           <Button type="submit" variant="primary" loading={submitting} className="w-full">
             {submitting ? 'A entrar…' : 'Entrar'}
           </Button>
