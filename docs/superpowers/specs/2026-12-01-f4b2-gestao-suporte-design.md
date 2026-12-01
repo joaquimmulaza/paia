@@ -64,6 +64,7 @@ O responsável escolheu a A com os três estados (2026-12-01): «Por aceitar», 
 - A eliminação de conta fica para o F5.
 - Dados pessoais: um botão «Ver contactos» no A06 pede o motivo e regista cada acesso. Pesquisa de pessoas pelo nome; a lista não mostra email nem telefone.
 - Categorias como no A05, sem apagar.
+- O motivo do cancelamento pela equipa é um só, visível ao comprador e ao vendedor (2026-12-01); não há nota interna.
 
 ## 6. Desenho
 
@@ -128,7 +129,7 @@ O responsável escolheu a A com os três estados (2026-12-01): «Por aceitar», 
   - mostra o número de produtos e de lojas.
   - Rever: o texto «Lista inicial ilustrativa, a confirmar».
 - **A06 · Utilizadores e pedidos:** os separadores «Pedidos» e «Utilizadores».
-  - **Pedidos:** a pesquisa pelo código, a lista e o detalhe com o histórico. «Cancelar pedido» só nos três estados; abre um diálogo com o motivo obrigatório e o aviso «O comprador e o vendedor são avisados. O stock volta.».
+  - **Pedidos:** a pesquisa pelo código, a lista e o detalhe com o histórico. «Cancelar pedido» só nos três estados; abre um diálogo com o motivo obrigatório e o aviso «O comprador e o vendedor são avisados e veem este motivo. O stock volta.».
   - **Utilizadores:** a pesquisa pelo nome e a lista (nome curto, vínculo, loja, pedidos). O detalhe tem «Ver contactos», que abre um diálogo com o motivo obrigatório. Depois mostra os contactos e a lista «Acessos aos contactos». O texto do A06 sobre não dar permissões fica.
 - **Pedido (comprador C11 e vendedor V08) e notificações (K04):** o estado cancelado pela equipa (X06).
 - Os textos novos ficam no X06, para rever.
