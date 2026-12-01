@@ -1,6 +1,6 @@
 # F4a · Avaliações e denúncias: desenho
 
-> Data: 2026-12-01. Estado: **à espera de aprovação do responsável**.
+> Data: 2026-12-01. Estado: **aprovado pelo responsável em 2026-12-01**, com as respostas à revisão do desenho incluídas.
 > Fontes: `context.md` §8, §9 e §17 (limites anti-abuso de 2026-11-25); desenho técnico (`2026-11-25-paia-desenho-tecnico.md`) §5, §6, §8, §9, §12 e §19; desenho do F3 (`2026-11-28-f3-pedidos-design.md`); `docs/estado/pendentes.md` («Do F3, para decidir»); conversa com o responsável em 2026-12-01.
 > Ecrãs: canvas https://claude.ai/artifact/A7SP9jQzLiYYApzrY2Y6Sy: K05 (avaliar), C03 e C04 («Denunciar produto», «Denunciar loja», avaliações da loja), C12 («Tive um problema»). As peças em falta (secção 6) são desenhadas no canvas antes de serem construídas.
 > O F4 divide-se em duas partes, por decisão do responsável (2026-12-01): **F4a** (este documento: avaliações e denúncias, do lado do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order` e o que o vendedor vê de uma moderação).

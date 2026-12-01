@@ -6,8 +6,8 @@
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O F4a está **em desenho**: spec `docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`, à espera de aprovação.
-- **Tarefa seguinte:** o responsável aprova o spec do F4a (secção 8 tem as decisões a confirmar); depois, o plano com `superpowers:writing-plans`. A primeira tarefa do plano são os desenhos em falta no canvas («Lote 7 · F4a»).
+- **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O spec do F4a (`docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`) foi **aprovado pelo responsável em 2026-12-01**; falta o plano.
+- **Tarefa seguinte:** o plano com `superpowers:writing-plans`. A primeira tarefa do plano são os desenhos em falta no canvas («Lote 7 · F4a»).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
 - **Ambiente na nuvem:** as sessões do Claude Code na nuvem não têm Docker, por isso o `npm run verify` completo (pgTAP, ponta a ponta, axe) corre no computador do responsável.
