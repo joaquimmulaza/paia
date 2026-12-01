@@ -95,7 +95,6 @@
 - As listas da administração (lojas, produtos, avaliações) mostram até 50 linhas, sem paginação.
 - ~~Apagar produtos com denúncias ou moderação~~: decidido e feito (ver `docs/estado/decisoes.md`).
 - Revisão final do F4b1, adiados:
-  - deadlock possível (`40P01`, texto genérico, dados certos) quando dois administradores decidem ao mesmo tempo sobre o mesmo alvo por caminhos diferentes (A03 e A04, ou duas denúncias do mesmo alvo); precisa de uma ordem de locks comum, por exemplo um advisory lock por loja;
   - `admin_moderate_product`/`_review` sem `expected_status` (com uma lista desatualizada, um administrador pode desfazer sem aviso a ocultação de outro);
   - `REASON_REQUIRED` na suspensão mostra o texto do motivo escrito (só aparece numa corrida, porque o cliente valida antes);
   - a pesquisa da administração não escapa `%` nem `_` no `LIKE`.

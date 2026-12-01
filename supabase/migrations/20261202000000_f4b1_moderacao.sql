@@ -684,10 +684,22 @@ declare
   v_count integer;
   v_before public.moderation_status;
 begin
-  select * into r from public.reports where id = p_id for update;
+  select * into r from public.reports where id = p_id;
   if not found then
     raise exception using errcode = 'P0001', message = 'NOT_FOUND';
   end if;
+  -- Ordem dos locks: primeiro o alvo, depois as denúncias (a mesma de admin_moderate_* e da
+  -- suspensão). Duas decisões sobre o mesmo alvo esperam uma pela outra em vez de um deadlock.
+  if r.product_id is not null then
+    perform 1 from public.products p where p.id = r.product_id for no key update;
+  elsif r.review_id is not null then
+    perform 1 from public.reviews v where v.id = r.review_id for update;
+  elsif r.store_id is not null then
+    perform 1 from public.stores s where s.id = r.store_id for no key update;
+  elsif r.order_id is not null then
+    perform 1 from public.orders o where o.id = r.order_id for no key update;
+  end if;
+  select * into r from public.reports where id = p_id for update;
   if r.status <> 'open' then
     raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED';
   end if;
