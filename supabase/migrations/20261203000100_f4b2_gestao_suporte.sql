@@ -451,6 +451,33 @@ $$;
 revoke execute on function public.admin_search_users(text) from public, anon, authenticated;
 grant execute on function public.admin_search_users(text) to authenticated;
 
+-- Uma pessoa pelo id (o A06c aberto a partir de um pedido), sem contactos.
+create function public.admin_get_user(p_user_id uuid)
+returns table (
+  id uuid, short_name text, affiliation public.affiliation, store_name text,
+  store_status public.store_status, orders_count integer, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select pr.id, private.short_name(pr.full_name), pr.affiliation, s.name, s.status,
+           (select count(*)::integer from public.orders o where o.buyer_id = pr.id), pr.created_at
+      from public.profiles pr
+      left join public.stores s on s.owner_id = pr.id
+     where pr.id = p_user_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function public.admin_get_user(uuid) from public, anon, authenticated;
+grant execute on function public.admin_get_user(uuid) to authenticated;
+
 -- Os contactos de uma pessoa, só com motivo. Regista o acesso.
 create function public.admin_get_user_contacts(p_user_id uuid, p_reason text)
 returns jsonb

@@ -181,3 +181,122 @@ describe('SupportPage · Pedidos (A06, A06b)', () => {
     await waitFor(() => expect(api.getSupportOrder.mock.calls.length).toBeGreaterThan(calls));
   });
 });
+
+const bruno = {
+  id: 'u-owner',
+  shortName: 'Bruno M.',
+  affiliation: 'student' as const,
+  storeName: 'Gelados Fresquinhos',
+  storeStatus: 'approved' as const,
+  ordersCount: 2,
+  createdAt: '2026-10-01T10:00:00Z',
+};
+const me = { ...bruno, id: 'admin-1', shortName: 'Ana P.', storeName: null, storeStatus: null };
+const contacts = {
+  fullName: '[Nome completo]',
+  email: '[email]',
+  phone: '[telefone]',
+  affiliation: 'student' as const,
+  academic: { course: '[Curso]', curricularYear: '[Ano]', shift: '[Turno]', classGroup: '[Turma]' },
+};
+
+describe('SupportPage · Utilizadores (A06c)', () => {
+  beforeEach(() => {
+    api.searchUsers.mockResolvedValue([bruno, me]);
+    api.getSupportUser.mockResolvedValue(bruno);
+    api.listUserOrders.mockResolvedValue([
+      {
+        code: '6PL0Q2',
+        role: 'sold',
+        status: 'pending_seller',
+        totalKz: 1600,
+        createdAt: '2026-11-27T12:50:00Z',
+      },
+      {
+        code: 'B7K1Q2',
+        role: 'bought',
+        status: 'completed',
+        totalKz: 900,
+        createdAt: '2026-11-16T12:50:00Z',
+      },
+    ]);
+    api.listUserAccess.mockResolvedValue([]);
+    api.getUserContacts.mockResolvedValue(contacts);
+  });
+
+  async function openBruno(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByRole('searchbox', { name: 'Pesquisar pelo nome' }), 'bru');
+    await user.click(await screen.findByRole('button', { name: 'Bruno M.' }));
+    return screen.findByRole('region', { name: 'Bruno M.' });
+  }
+
+  it('menos de 2 letras não pesquisa', async () => {
+    const user = userEvent.setup();
+    mount('/admin/suporte?ver=utilizadores');
+    await user.type(await screen.findByRole('searchbox', { name: 'Pesquisar pelo nome' }), 'b');
+    expect(screen.getByText('Escreve pelo menos 2 letras.')).toBeInTheDocument();
+    expect(api.searchUsers).not.toHaveBeenCalled();
+  });
+
+  it('a lista e o detalhe sem contactos, com os pedidos e os acessos', async () => {
+    const user = userEvent.setup();
+    mount('/admin/suporte?ver=utilizadores');
+    const list = await screen.findByRole('region', { name: 'Utilizadores' });
+    await user.type(screen.getByRole('searchbox', { name: 'Pesquisar pelo nome' }), 'bru');
+    const row = (await within(list).findByRole('button', { name: 'Bruno M.' })).closest('tr')!;
+    expect(within(row).getByText('Estudante')).toBeInTheDocument();
+    expect(within(row).getByText(/Gelados Fresquinhos/)).toBeInTheDocument();
+    const box = await openBruno(user);
+    expect(within(box).getByText('Vendeu')).toBeInTheDocument();
+    expect(within(box).getByText('Comprou')).toBeInTheDocument();
+    expect(within(box).getByText('Ninguém viu os contactos desta pessoa.')).toBeInTheDocument();
+    expect(screen.queryByText('[telefone]')).toBeNull();
+    expect(api.getUserContacts).not.toHaveBeenCalled();
+  });
+
+  it('ver contactos pede o motivo, regista uma vez e mostra', async () => {
+    const user = userEvent.setup();
+    mount('/admin/suporte?ver=utilizadores');
+    const box = await openBruno(user);
+    await user.click(within(box).getByRole('button', { name: 'Ver contactos' }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Ver os contactos de Bruno M.?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Ver contactos' }));
+    expect(within(dialog).getByText(MESSAGES.supportReasonRequired)).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Motivo' })).toHaveFocus();
+    expect(api.getUserContacts).not.toHaveBeenCalled();
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Motivo' }),
+      'Pedido preso há dias',
+    );
+    const accessCalls = api.listUserAccess.mock.calls.length;
+    await user.click(within(dialog).getByRole('button', { name: 'Ver contactos' }));
+    expect(api.getUserContacts).toHaveBeenCalledTimes(1);
+    expect(api.getUserContacts).toHaveBeenCalledWith('u-owner', 'Pedido preso há dias');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(within(box).getByText('[telefone]')).toBeInTheDocument();
+    expect(within(box).getByText('[Curso] · [Ano] · [Turno] · [Turma]')).toBeInTheDocument();
+    await waitFor(() => expect(api.listUserAccess.mock.calls.length).toBeGreaterThan(accessCalls));
+
+    await user.click(within(box).getByRole('button', { name: 'Esconder contactos' }));
+    expect(within(box).queryByText('[telefone]')).toBeNull();
+    await user.click(within(box).getByRole('button', { name: 'Ver contactos' }));
+    const again = await screen.findByRole('alertdialog');
+    expect(within(again).getByRole('textbox', { name: 'Motivo' })).toHaveValue('');
+    expect(api.getUserContacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('a própria conta não tem «Ver contactos»', async () => {
+    api.getSupportUser.mockResolvedValue(me);
+    mount('/admin/suporte?ver=utilizadores&pessoa=admin-1');
+    const box = await screen.findByRole('region', { name: 'Ana P.' });
+    expect(within(box).queryByRole('button', { name: 'Ver contactos' })).toBeNull();
+  });
+
+  it('abre a pessoa a partir do endereço (ligação de um pedido)', async () => {
+    mount('/admin/suporte?ver=utilizadores&pessoa=u-owner');
+    expect(await screen.findByRole('region', { name: 'Bruno M.' })).toBeInTheDocument();
+    expect(api.getSupportUser).toHaveBeenCalledWith('u-owner');
+  });
+});

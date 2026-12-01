@@ -5,6 +5,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { catalogKeys } from '@/features/catalog/queries';
 import {
   getSupportOrder,
+  getSupportUser,
   listUserAccess,
   listUserOrders,
   searchOrders,
@@ -59,6 +60,15 @@ export function useSupportUsers(q: string) {
     queryKey: supportKeys.users(userId, q),
     queryFn: () => searchUsers(q),
     enabled: q.length >= 2,
+  });
+}
+
+export function useSupportUser(id: string | null) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: ['me', 'admin', 'support', userId, 'user', id ?? ''] as const,
+    queryFn: () => getSupportUser(id ?? ''),
+    enabled: id !== null,
   });
 }
 

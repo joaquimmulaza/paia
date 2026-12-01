@@ -35,6 +35,8 @@ export interface SupportUser {
   storeName: string | null;
   storeStatus: StoreStatus | null;
   ordersCount: number;
+  /** Só em `getSupportUser` (o detalhe). */
+  createdAt?: string;
 }
 
 export interface SupportUserOrder {

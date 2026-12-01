@@ -618,6 +618,11 @@ isOneToOne: true
               "category_name": string,"cover_path": string,"description": string,"id": string,"logo_path": string,"name": string,"owner_affiliation": Database["public"]['Enums']["affiliation"],"owner_created_at": string,"owner_name": string,"slug": string,"status": Database["public"]['Enums']["store_status"],"submitted_at": string
             }[]
                            },
+"admin_get_user":
+{ Args: { "p_user_id": string }; Returns: {
+              "affiliation": Database["public"]['Enums']["affiliation"],"created_at": string,"id": string,"orders_count": number,"short_name": string,"store_name": string,"store_status": Database["public"]['Enums']["store_status"]
+            }[]
+                           },
 "admin_get_user_contacts":
 { Args: { "p_reason": string,"p_user_id": string }; Returns: Json
                            },

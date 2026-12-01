@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(86);
+select plan(89);
 
 delete from public.admin_access_log;
 -- Os testes não dependem do seed (o rollback final repõe-no).
@@ -371,6 +371,20 @@ select is((select count(*)::integer from information_schema.parameters p
               and r.routine_name in ('admin_search_orders', 'admin_list_user_orders', 'admin_search_users', 'admin_list_user_access')
               and p.parameter_mode = 'OUT' and p.parameter_name in ('phone', 'email', 'full_name')), 0,
   '(d) as listas não devolvem contactos');
+
+-- Uma pessoa pelo id (para abrir a partir de um pedido), sem contactos.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select * from public.admin_get_user('40000000-0000-0000-0000-000000000001') $$,
+  'P0001', 'NOT_ALLOWED', '(d) uma pessoa: só administradores');
+reset role;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is((select (short_name, affiliation, store_name, store_status, orders_count)::text
+             from public.admin_get_user('40000000-0000-0000-0000-000000000001')),
+  '("Ana D.",student,"Doces da Ana",approved,0)', '(d) uma pessoa pelo id');
+select throws_ok($$ select * from public.admin_get_user(gen_random_uuid()) $$, 'P0001', 'NOT_FOUND', '(d) pessoa inexistente pelo id');
+reset role;
 
 select * from finish();
 rollback;

@@ -84,6 +84,20 @@ export async function searchUsers(q: string): Promise<SupportUser[]> {
   }));
 }
 
+export async function getSupportUser(id: string): Promise<SupportUser> {
+  const data = await run(() => supabase.rpc('admin_get_user', { p_user_id: id }));
+  const r = rows<UserRow & { created_at: string }>(data)[0];
+  return {
+    id: r.id,
+    shortName: r.short_name,
+    affiliation: r.affiliation,
+    storeName: r.store_name,
+    storeStatus: r.store_status,
+    ordersCount: r.orders_count,
+    createdAt: r.created_at,
+  };
+}
+
 interface UserOrderRow {
   code: string;
   role: SupportUserOrder['role'];
