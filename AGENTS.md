@@ -105,7 +105,7 @@ Mantém o `docs/ESTADO.md` curto (até umas 6 KB): quando uma fase acaba, o que 
 
 ## Ambiente local
 
-- Node ≥ 22.18 e Docker Desktop a correr. As sessões do Claude Code na nuvem não têm Docker: aí correm o Vitest, o lint e o build, e o `npm run verify` completo corre no computador do responsável.
+- Node ≥ 22.18 e Docker Desktop a correr. Nas sessões do Claude Code na nuvem, o Docker não arranca sozinho: corre `dockerd > /tmp/dockerd.log 2>&1 &`, espera que `docker info` responda, cria o `.env.local` com o URL e a chave anon **locais** (`npx supabase status`) e corre `npm run db:start`; depois o `npm run verify` completo funciona (no e2e, `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium`).
 - A stack local do Supabase usa as portas 553xx (API `55321`, Postgres `55322`, Studio `55323`, Mailpit `55324`).
 - `npm run dev` serve em `http://localhost:5173`.
 - Os passos completos de arranque e de `npm run verify` estão no [`README.md`](README.md).

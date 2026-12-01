@@ -8,11 +8,12 @@
 
 - **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O spec do F4a (`docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`) foi **aprovado pelo responsável em 2026-12-01**; falta o plano.
 - **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
-- **Tarefa seguinte:** Task 1 do plano: os desenhos em falta no canvas («Lote 7 · F4a · Confiança»), para o responsável aprovar antes de qualquer código.
+- **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** Tasks 2–5 do plano (esquema, avaliações e denúncias por RPC, camada de dados no cliente), commits `f4a16fc..98f30e6`; pgTAP 1115 a passar, Vitest 1114. A Task 1 (desenhos) foi feita depois das 2–5 (o spec §7 permite) e está publicada no canvas, página «Lote 7 · F4a · Confiança».
+- **Tarefa seguinte:** o responsável aprova os desenhos do Lote 7 e a folha X04 (com os dois pontos «Para decidires»); depois, Tasks 6–10 (ecrãs, seed, e2e, revisão final).
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
-- **Ambiente na nuvem:** as sessões do Claude Code na nuvem não têm Docker, por isso o `npm run verify` completo (pgTAP, ponta a ponta, axe) corre no computador do responsável.
+- **Ambiente na nuvem:** o Docker arranca à mão (`dockerd &`) e o `npm run verify` completo corre na sessão (ver `AGENTS.md`, «Ambiente local»). Verificado em 2026-12-01: 10/10 em `main`.
 
 ## Online (produção)
 

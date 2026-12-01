@@ -136,3 +136,13 @@ Testes estabilizados: os `findBy`/`waitFor` do Testing Library esperam até 10 s
 
 - A quantidade em C03 não está limitada ao stock (fazer junto com o carrinho).
 - O carrinho, o contador, a folha C06 e o sino das notificações ainda dizem «Disponível em breve».
+
+### F4a · Avaliações e denúncias (branch `claude/nifty-heisenberg-03uoiz`, em curso)
+
+| Tarefa | Commits |
+| --- | --- |
+| 2. Esquema: tipos, `reviews`, `reports`, RLS e produto denunciado | `956dc88`, `1451eaa` |
+| 3. Avaliações no servidor (`create_review`, `list_store_reviews`, `order_json`) | `7cd95a6` |
+| 4. Denúncias no servidor (`create_report`) | `8d1b155` |
+| 5. Camada de dados no cliente | `98f30e6` |
+| 1. Desenhos no canvas («Lote 7 · F4a · Confiança», com a X04) | sem commit; publicados em 2026-12-01, à espera de aprovação |

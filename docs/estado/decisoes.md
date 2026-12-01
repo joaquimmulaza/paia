@@ -145,3 +145,13 @@
 - Ruling: os ícones geram-se com `python3 scripts/pwa-icons.py` (Pillow), a partir de `Orange Community Mark and PAIÁ Logo.png`: o branco do fundo passa a transparente por «cor para alfa» e a cor da arte recupera-se sem alterações; o projeto não tinha nenhuma biblioteca de imagem em Node — custo: regenerar precisa de Python com Pillow.
 - Ruling: margens de 10 % nos ícones «any», 14 % no apple-touch (o iOS arredonda os cantos) e 3 % no favicon, que é transparente; os outros ícones são opacos sobre `paper` — custo: nenhum.
 - Ruling: só o manifesto e os ícones; o service worker, o `vite-plugin-pwa`, a página offline (S01) e o convite de instalação (S03) continuam no F5. O Chromium já lê o manifesto sem erros nem impedimentos de instalação — custo: sem offline até ao F5.
+
+### F4a · Avaliações e denúncias
+
+- Ruling: o convite a avaliar vai na dica da notificação `order_completed` do comprador («Avalia a tua compra.»), não no texto principal; `review_received` tem o ícone `Star` — custo: só visual.
+- Ruling: `reviews` e `reports` ficam fechadas; o `service_role` só tem SELECT e INSERT (padrão do F3) — custo: nenhum.
+- Ruling: `create_review` e `create_report` validam o texto (> 500 → `INVALID_TEXT`) antes do insert e traduzem um `check_violation` do trigger para `INVALID_TEXT` — custo: nenhum.
+- Ruling: um motivo fora do enum chega como 22P02 e o cliente traduz para `NOT_FOUND`; o cliente só envia motivos da lista fixa (`src/features/reports/reasons.ts`) — custo: mensagem genérica num caso que a interface não deixa acontecer.
+- Ruling: um comentário ou descrição vazio não é enviado (o default `null` da função), como o F3 faz com `p_reason` — custo: nenhum.
+- Ruling: os textos de erro das avaliações e denúncias estão em `src/lib/errors.ts`, com o contexto novo `'report'` (limite diário, alvo desaparecido, prazo); são provisórios até a X04 ser aprovada — custo: trocar textos.
+- Ruling: as sessões na nuvem correm o Docker à mão (`dockerd &`) e o `npm run verify` completo — custo: nenhum.
