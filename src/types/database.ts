@@ -610,6 +610,9 @@ isOneToOne: true
 "create_checkout":
 { Args: { "p_deliveries": Json,"p_request_id": string }; Returns: string
                            },
+"create_report":
+{ Args: { "p_description"?: string,"p_id": string,"p_kind": string,"p_reason": Database["public"]['Enums']["report_reason"] }; Returns: string
+                           },
 "create_review":
 { Args: { "p_comment"?: string,"p_order_id": string,"p_rating": number }; Returns: {
               "comment": string,"created_at": string,"id": string,"rating": number

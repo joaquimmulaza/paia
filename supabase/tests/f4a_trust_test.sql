@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select no_plan();
+select plan(118);
 
 -- Os testes não dependem do seed (o rollback final repõe-no).
 delete from public.reports;
@@ -461,6 +461,143 @@ select pg_temp.as_user('40000000-0000-0000-0000-000000000002');
 set local role authenticated;
 select is((public.get_store_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000004'))
             -> 'review' ->> 'comment'), E'Bom\nbolo', '(b) o vendedor vê a avaliação no pedido');
+reset role;
+
+-- ===========================================================================
+-- (c) Denúncias por RPC (Task 4).
+--   c12 rejeitado (Carla, loja 02, nunca aceite), c13 cancelado há 31 dias
+--   (Carla, loja 02), c14 à espera do vendedor (Carla, loja 02). A
+--   avaliação de c7 é ocultada pela administração.
+-- ===========================================================================
+select pg_temp.signup('40000000-0000-0000-0000-000000000006', 'f4.fabio@exemplo.test', 'student');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000012', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'rejected');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000013', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'cancelled', interval '31 days');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000014', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'pending_seller');
+update public.reviews set moderation_status = 'hidden', moderation_reason = 'Teste'
+ where order_id = '4c000000-0000-0000-0000-000000000007';
+create temp table t_ids as
+  select (select id from public.reviews where order_id = '4c000000-0000-0000-0000-000000000004') as r4,
+         (select id from public.reviews where order_id = '4c000000-0000-0000-0000-000000000007') as r7,
+         (select count(*) from public.notifications) as n0;
+grant select on t_ids to authenticated, anon;
+
+set local role anon;
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-000000000003', 'expired') $$,
+  '42501', null, '(c) anon não executa create_report');
+reset role;
+
+-- Carla (compradora).
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select isnt(public.create_report('product', '4a000000-0000-0000-0000-000000000003', 'expired'), null,
+  '(c) denuncia um produto visível');
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-000000000003', 'misleading') $$,
+  'P0001', 'ALREADY_REPORTED', '(c) repetida aberta sobre o mesmo produto');
+select lives_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000002', 'offensive') $$,
+  '(c) denuncia uma loja aprovada');
+select lives_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000003', 'not_received') $$,
+  '(c) «Tive um problema» num pedido entregue');
+select lives_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000009', 'quality') $$,
+  '(c) «Tive um problema» num pedido de uma loja suspensa');
+select lives_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000011', 'other', 'Cancelou sem razão') $$,
+  '(c) «Tive um problema» num pedido cancelado há 1 hora');
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-000000000002', 'expired') $$,
+  'P0001', 'NOT_FOUND', '(c) produto oculto pela administração');
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-0000000000ff', 'expired') $$,
+  'P0001', 'NOT_FOUND', '(c) produto inexistente');
+select throws_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000005', 'scam') $$,
+  'P0001', 'NOT_FOUND', '(c) loja suspensa (denúncia direta)');
+select throws_ok($$ select public.create_report('review', (select r7 from t_ids), 'offensive') $$,
+  'P0001', 'NOT_FOUND', '(c) avaliação oculta');
+select throws_ok($$ select public.create_report('review', (select r4 from t_ids), 'offensive') $$,
+  'P0001', 'NOT_ALLOWED', '(c) a sua própria avaliação');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000010', 'not_received') $$,
+  'P0001', 'NOT_ALLOWED', '(c) comprador num pedido aceite');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000014', 'not_received') $$,
+  'P0001', 'NOT_ALLOWED', '(c) comprador num pedido à espera');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000006', 'quality') $$,
+  'P0001', 'NOT_ALLOWED', '(c) comprador num pedido concluído há mais de 30 dias');
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-000000000001', 'no_show') $$,
+  'P0001', 'INVALID_REASON', '(c) motivo de outro alvo');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000008', 'no_show') $$,
+  'P0001', 'INVALID_REASON', '(c) motivo do vendedor usado pelo comprador');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000008', 'other') $$,
+  'P0001', 'DESCRIPTION_REQUIRED', '(c) «Outro» sem descrição');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000008', 'other', E' \n ') $$,
+  'P0001', 'DESCRIPTION_REQUIRED', '(c) «Outro» só com espaços');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000008', 'quality', repeat('a', 501)) $$,
+  'P0001', 'INVALID_TEXT', '(c) descrição com 501 caracteres');
+select throws_ok($$ select public.create_report('user', '40000000-0000-0000-0000-000000000001', 'offensive') $$,
+  'P0001', 'INVALID_INPUT', '(c) tipo de alvo desconhecido');
+select throws_ok($$ select public.create_report(null, '4a000000-0000-0000-0000-000000000001', 'expired') $$,
+  'P0001', 'INVALID_INPUT', '(c) tipo de alvo nulo');
+reset role;
+select is((select (store_id, order_id, reported_user_id)::text from public.reports
+            where reporter_id = '40000000-0000-0000-0000-000000000003'
+              and order_id = '4c000000-0000-0000-0000-000000000003'),
+  '(4b000000-0000-0000-0000-000000000001,4c000000-0000-0000-0000-000000000003,)',
+  '(c) «Tive um problema» fica sobre a loja, com o pedido');
+
+-- Dina: pedido de outra pessoa.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000004');
+set local role authenticated;
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000003', 'quality') $$,
+  'P0001', 'NOT_FOUND', '(c) pedido de outra pessoa');
+reset role;
+
+-- Ana (dona da loja 01): o que é seu.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select throws_ok($$ select public.create_report('product', '4a000000-0000-0000-0000-000000000001', 'expired') $$,
+  'P0001', 'NOT_ALLOWED', '(c) o seu produto');
+select throws_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000001', 'scam') $$,
+  'P0001', 'NOT_ALLOWED', '(c) a sua loja');
+reset role;
+
+-- Bruno (dono da loja 02): denuncia o comprador e uma avaliação da sua loja.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select lives_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000010', 'no_show') $$,
+  '(c) o vendedor denuncia o comprador num pedido aceite');
+select lives_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000011', 'offensive') $$,
+  '(c) o vendedor denuncia o comprador num pedido cancelado depois de aceite');
+select lives_ok($$ select public.create_report('review', (select r4 from t_ids), 'personal_data') $$,
+  '(c) o dono da loja denuncia uma avaliação da sua loja');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000012', 'no_show') $$,
+  'P0001', 'NOT_ALLOWED', '(c) o vendedor num pedido nunca aceite');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000013', 'no_show') $$,
+  'P0001', 'NOT_ALLOWED', '(c) o vendedor num pedido cancelado há mais de 30 dias');
+select throws_ok($$ select public.create_report('order', '4c000000-0000-0000-0000-000000000008', 'not_received') $$,
+  'P0001', 'INVALID_REASON', '(c) motivo do comprador usado pelo vendedor');
+reset role;
+select is((select (store_id, order_id, reported_user_id)::text from public.reports
+            where reporter_id = '40000000-0000-0000-0000-000000000002'
+              and order_id = '4c000000-0000-0000-0000-000000000010'),
+  '(,4c000000-0000-0000-0000-000000000010,40000000-0000-0000-0000-000000000003)',
+  '(c) a denúncia do vendedor fica sobre o comprador, com o pedido');
+select is((select count(*) from public.notifications), (select n0 from t_ids),
+  '(c) nenhuma denúncia cria notificações');
+
+-- Limite: 20 em 24 horas (Fábio). As 20 anteriores ficam resolvidas para
+-- não esbarrarem no índice único.
+insert into public.reports (reporter_id, product_id, reason, status, resolved_by, resolved_at, created_at)
+select '40000000-0000-0000-0000-000000000006', '4a000000-0000-0000-0000-000000000003', 'expired', 'resolved',
+       '40000000-0000-0000-0000-000000000009', now(), now() - interval '1 hour'
+  from generate_series(1, 20);
+select pg_temp.as_user('40000000-0000-0000-0000-000000000006');
+set local role authenticated;
+select throws_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000002', 'scam') $$,
+  'P0001', 'RATE_LIMITED', '(c) a 21.ª denúncia em 24 horas');
+reset role;
+update public.reports set created_at = now() - interval '25 hours'
+ where id = (select id from public.reports where reporter_id = '40000000-0000-0000-0000-000000000006' limit 1);
+select pg_temp.as_user('40000000-0000-0000-0000-000000000006');
+set local role authenticated;
+select lives_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000002', 'scam') $$,
+  '(c) uma denúncia de há 25 horas já não conta');
 reset role;
 
 select * from finish();

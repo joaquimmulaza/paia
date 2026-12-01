@@ -376,3 +376,127 @@ as $$
    where o.id = p_order_id;
 $$;
 revoke execute on function private.order_json(uuid, boolean) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 5. Denúncias por RPC (Task 4). create_report(kind, id, motivo, descrição):
+--    * kind 'product', 'store' e 'review' denunciam diretamente: o alvo tem
+--      de estar visível no catálogo (NOT_FOUND) e não ser de quem denuncia
+--      (NOT_ALLOWED).
+--    * kind 'order': o servidor decide o alvo pelo papel de quem chama. O
+--      comprador denuncia a loja (com o pedido) em entregue, ou concluído ou
+--      cancelado há ≤ 30 dias; o dono da loja denuncia o comprador (com o
+--      pedido) se o pedido chegou a ser aceite, em curso ou até 30 dias
+--      depois de concluído ou cancelado. Não exige a loja visível.
+--    * Limite: 20 por pessoa em 24 horas (RATE_LIMITED), contado com um
+--      trinco consultivo por denunciante (dois envios ao mesmo tempo não
+--      passam os 20). Repetida aberta: ALREADY_REPORTED (índices únicos).
+--    * Não notifica ninguém e não devolve nada além do id.
+-- ---------------------------------------------------------------------------
+create function public.create_report(
+  p_kind text, p_id uuid, p_reason public.report_reason, p_description text default null)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_user();
+  v_product uuid;
+  v_store uuid;
+  v_user uuid;
+  v_review uuid;
+  v_order uuid;
+  v_owner uuid;
+  v_o public.orders;
+  v_allowed public.report_reason[];
+  v_desc text := nullif(private.normalize_multiline(p_description), '');
+  v_new uuid;
+begin
+  if p_kind is null or p_kind not in ('product', 'store', 'review', 'order') then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('public.reports:' || v_uid::text));
+  if (select count(*) from public.reports r
+       where r.reporter_id = v_uid and r.created_at > now() - interval '24 hours') >= 20 then
+    raise exception using errcode = 'P0001', message = 'RATE_LIMITED';
+  end if;
+
+  if p_kind = 'product' then
+    select p.id, s.owner_id into v_product, v_owner
+      from public.products p join public.stores s on s.id = p.store_id
+     where p.id = p_id and public.is_listed_product(p.id);
+    if v_product is null then
+      raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+    end if;
+    v_allowed := array['expired', 'forbidden_product', 'misleading', 'personal_contacts', 'other'];
+  elsif p_kind = 'store' then
+    select s.id, s.owner_id into v_store, v_owner
+      from public.stores s where s.id = p_id and s.status = 'approved';
+    if v_store is null then
+      raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+    end if;
+    v_allowed := array['forbidden_products', 'offensive', 'scam', 'other'];
+  elsif p_kind = 'review' then
+    select r.id, r.buyer_id into v_review, v_owner
+      from public.reviews r join public.stores s on s.id = r.store_id
+     where r.id = p_id and r.moderation_status = 'visible' and s.status = 'approved';
+    if v_review is null then
+      raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+    end if;
+    v_allowed := array['offensive', 'personal_data', 'off_topic', 'other'];
+  else
+    select o.* into v_o from public.orders o where o.id = p_id;
+    select s.owner_id into v_owner from public.stores s where s.id = v_o.store_id;
+    if v_o.id is null or (v_o.buyer_id <> v_uid and v_owner <> v_uid) then
+      raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+    end if;
+    v_order := v_o.id;
+    if coalesce(v_o.completed_at, v_o.cancelled_at) <= now() - interval '30 days' then
+      raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+    end if;
+    if v_o.buyer_id = v_uid then
+      if v_o.status not in ('delivered', 'completed', 'cancelled') then
+        raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+      end if;
+      v_store := v_o.store_id;
+      v_allowed := array['not_received', 'different_item', 'quality', 'seller_behaviour', 'other'];
+    else
+      if v_o.accepted_at is null then
+        raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+      end if;
+      v_user := v_o.buyer_id;
+      v_allowed := array['no_show', 'offensive', 'other'];
+    end if;
+    v_owner := null;
+  end if;
+
+  if v_owner = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_reason is null or not (p_reason = any (v_allowed)) then
+    raise exception using errcode = 'P0001', message = 'INVALID_REASON';
+  end if;
+  if p_reason = 'other' and v_desc is null then
+    raise exception using errcode = 'P0001', message = 'DESCRIPTION_REQUIRED';
+  end if;
+  if char_length(v_desc) > 500 then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+
+  begin
+    insert into public.reports (reporter_id, product_id, store_id, reported_user_id, review_id, order_id, reason, description)
+    values (v_uid, v_product, v_store, v_user, v_review, v_order, p_reason, v_desc)
+    returning id into v_new;
+  exception
+    when unique_violation then
+      raise exception using errcode = 'P0001', message = 'ALREADY_REPORTED';
+    when check_violation then
+      raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end;
+  return v_new;
+end;
+$$;
+revoke execute on function public.create_report(text, uuid, public.report_reason, text) from public, anon, authenticated;
+grant execute on function public.create_report(text, uuid, public.report_reason, text) to authenticated;
