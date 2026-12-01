@@ -167,7 +167,7 @@ O comprador junta produtos de uma ou mais lojas no carrinho e envia **um pedido 
 O PAIÁ é desenvolvido com vários agentes (Claude Code, Cursor, Antigravity), alternados quando um deles fica sem tokens. Para que qualquer um continue no ponto certo:
 
 - [`AGENTS.md`](AGENTS.md) tem as regras comuns a todos. O Cursor e o Antigravity leem-no sozinhos. O Cursor tem também `.cursor/rules/paia.mdc`, que remete para ele. O `CLAUDE.md` importa-o e acrescenta as skills e os subagentes do Claude Code.
-- [`docs/ESTADO.md`](docs/ESTADO.md) tem a fase atual, a tarefa seguinte, as tarefas feitas com os commits, as decisões e os pontos adiados. Cada agente atualiza-o no fim de cada tarefa, no mesmo commit.
+- [`docs/ESTADO.md`](docs/ESTADO.md) tem a fase atual, a tarefa seguinte e o trabalho a meio; [`docs/estado/`](docs/estado/) tem as decisões, os pontos adiados e o histórico das tarefas com os commits. Cada agente atualiza-os no fim de cada tarefa, no mesmo commit.
 - Os planos de cada fase estão em [`docs/superpowers/plans/`](docs/superpowers/plans/) e as tarefas fazem-se pela ordem do plano.
 - Só um agente escreve num branch de cada vez. Antes de trocares de agente, confirma que o trabalho está num commit (um `wip(…)` serve) e que o `docs/ESTADO.md` diz o que falta.
 

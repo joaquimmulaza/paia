@@ -5,7 +5,7 @@ alwaysApply: true
 
 As regras deste projeto estão em `AGENTS.md`, na raiz. Lê-o antes de qualquer alteração e segue-o.
 
-O ponto de situação está em `docs/ESTADO.md`: a fase atual, a tarefa seguinte e as decisões tomadas. Começa por aí, e atualiza-o no fim de cada tarefa, no mesmo commit da tarefa.
+O ponto de situação está em `docs/ESTADO.md` (curto: a fase atual, a tarefa seguinte e o trabalho a meio); as decisões, os pendentes e o histórico estão em `docs/estado/`. Começa por aí, e atualiza-os no fim de cada tarefa, no mesmo commit da tarefa.
 
 Em resumo:
 - só recursos gratuitos;
