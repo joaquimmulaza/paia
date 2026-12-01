@@ -25,6 +25,12 @@ vi.mock('@/features/seller/api', async (importOriginal) => ({
   ...seller,
 }));
 
+const reviews = vi.hoisted(() => ({
+  listStoreReviews: vi.fn(async () => ({ items: [], next: null })),
+  createReview: vi.fn(),
+}));
+vi.mock('@/features/reviews/api', () => reviews);
+
 import { StorePage } from '@/features/catalog/StorePage';
 
 function storeDetail(overrides: Partial<StoreDetail> = {}): StoreDetail {

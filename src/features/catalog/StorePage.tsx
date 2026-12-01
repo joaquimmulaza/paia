@@ -1,4 +1,5 @@
 // Ecrã C04 · Página da loja.
+import { StoreReviewsSection } from '@/features/reviews/StoreReviewsSection';
 import { useOwnStoreSlug } from '@/features/cart/use-add-to-cart';
 import { ReportButton } from '@/features/reports/ReportButton';
 import { useId, useRef, useState } from 'react';
@@ -210,6 +211,7 @@ export function StorePage() {
         <>
           <StoreHeader store={data} />
           <StoreProducts store={data} />
+          <StoreReviewsSection slug={data.slug} rating={data.rating} />
           {ownSlug !== data.slug && (
             <ReportButton
               audience="store"

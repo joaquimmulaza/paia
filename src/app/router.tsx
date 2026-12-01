@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { StoreReviewsPage } from '@/features/reviews/StoreReviewsPage';
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
 import { FeaturesPage } from '@/features/admin/FeaturesPage';
 import { RequireAdmin } from '@/features/admin/RequireAdmin';
@@ -39,6 +40,7 @@ export const routes: RouteObject[] = [
   { path: '/lojas', element: <StoresPage /> },
   { path: '/produto/:id', element: <ProductPage /> },
   { path: '/loja/:slug', element: <StorePage /> },
+  { path: '/loja/:slug/avaliacoes', element: <StoreReviewsPage /> },
   // Pedidos do comprador (C10–C13, K06): só com sessão.
   {
     path: '/pedidos',

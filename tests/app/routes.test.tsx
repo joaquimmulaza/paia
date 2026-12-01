@@ -67,6 +67,12 @@ vi.mock('@/features/orders/api', async (importOriginal) => ({
   ...orders,
 }));
 
+const reviews = vi.hoisted(() => ({
+  listStoreReviews: vi.fn(async () => ({ items: [], next: null })),
+  createReview: vi.fn(),
+}));
+vi.mock('@/features/reviews/api', () => reviews);
+
 import { routes } from '@/app/router';
 import { renderRoutes } from '../utils/renderRoutes';
 
@@ -88,6 +94,13 @@ beforeEach(() => {
 });
 
 describe('rotas da aplicação', () => {
+  it('/loja/:slug/avaliacoes é pública e mostra a lista completa (C04c)', async () => {
+    renderRoutes(routes, '/loja/doces-da-ana/avaliacoes');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Avaliações' }),
+    ).toBeInTheDocument();
+  });
+
   it('no perfil (com RequireAuth), terminar sessão acaba em /entrar', async () => {
     const user = userEvent.setup({ delay: null });
     auth.state = { session: { user: { id: 'u1' } }, loading: false };
