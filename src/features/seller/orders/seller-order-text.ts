@@ -84,6 +84,8 @@ export function sellerStatusText(order: OrderDetail): string {
     case 'cancelled':
       if (order.cancelledBy === 'seller') return 'Cancelaste o pedido na entrega.';
       if (order.cancelledBy === 'buyer') return `${name} cancelou o pedido.`;
+      if (order.cancelledBy === 'admin')
+        return 'A equipa do PAIÁ cancelou este pedido. O stock voltou para a loja.';
       return 'O pedido foi cancelado.';
   }
 }

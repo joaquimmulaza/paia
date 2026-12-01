@@ -73,6 +73,8 @@ export function buyerStatusText(order: OrderDetail, now: Date): string {
     case 'cancelled':
       if (order.cancelledBy === 'buyer') return 'Cancelaste este pedido.';
       if (order.cancelledBy === 'seller') return 'O vendedor cancelou o pedido na entrega.';
+      if (order.cancelledBy === 'admin')
+        return 'A equipa do PAIÁ cancelou este pedido. Não tens nada a pagar.';
       return 'O pedido foi cancelado.';
   }
 }
@@ -119,6 +121,7 @@ export function historyLine(event: OrderEvent): string | null {
     case 'cancelled':
       if (buyer) return 'Cancelaste o pedido.';
       if (seller) return 'O vendedor cancelou o pedido.';
+      if (event.actorRole === 'admin') return 'A equipa do PAIÁ cancelou o pedido.';
       return 'O pedido foi cancelado.';
     default:
       return null;

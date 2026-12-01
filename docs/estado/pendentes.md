@@ -98,3 +98,12 @@
   - `admin_moderate_product`/`_review` sem `expected_status` (com uma lista desatualizada, um administrador pode desfazer sem aviso a ocultação de outro);
   - `REASON_REQUIRED` na suspensão mostra o texto do motivo escrito (só aparece numa corrida, porque o cliente valida antes);
   - a pesquisa da administração não escapa `%` nem `_` no `LIKE`.
+
+### Do F4b2 (revisão final)
+
+- **Para o F5 (eliminação de conta):** `admin_access_log.admin_id` é `restrict` e bloqueia apagar a conta de um administrador que já viu contactos; o motivo em texto livre fica depois de a pessoa visada apagar a conta (`user_id` a nulo). Decidir com a análise da Lei 22/11.
+- A pesquisa de pessoas (`admin_search_users`) não escapa `%` e `_` no LIKE (só administradores, sem contactos).
+- A validação local dos motivos usa `trim().length`; «a    b» passa no cliente e o servidor recusa (o erro aparece no alerta do diálogo, não no campo).
+- `admin_get_order` devolve campos de texto livre que o A06 não mostra (notas da entrega, mensagens das propostas, comentário da avaliação).
+- Os CHECKs novos da migração não usam `NOT VALID` + `VALIDATE` (aceitável no volume do piloto); o valor `admin` em `order_party` não se pode remover depois.
+- Reordenar categorias com a lista desatualizada mostra o aviso genérico (a lista relê sozinha).

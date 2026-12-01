@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buyerStatusText,
+  closedReason,
   currentStep,
   historyLine,
   needsActionLabel,
@@ -23,7 +24,7 @@ describe('historyLine', () => {
     ['completed', 'system', 'O pedido ficou concluído automaticamente.'],
     ['cancelled', 'buyer', 'Cancelaste o pedido.'],
     ['cancelled', 'seller', 'O vendedor cancelou o pedido.'],
-    ['cancelled', 'admin', 'O pedido foi cancelado.'],
+    ['cancelled', 'admin', 'A equipa do PAIÁ cancelou o pedido.'],
   ] as const)('%s por %s → «%s»', (type, actorRole, text) => {
     expect(historyLine({ type, actorRole, createdAt: '2026-11-30T08:00:00Z' })).toBe(text);
   });
@@ -98,5 +99,24 @@ describe('buyerStatusText', () => {
     expect(buyerStatusText(detail({ status: 'delivered', agreementStatus: 'agreed' }), NOW)).toBe(
       'O vendedor marcou o pedido como entregue. Confirma que recebeste.',
     );
+  });
+});
+
+describe('cancelado pela equipa (C13e)', () => {
+  const order = detail({
+    status: 'cancelled',
+    cancelledBy: 'admin',
+    cancelReasonText: 'O vendedor não respondeu ao pedido em 3 dias.',
+  });
+  it('o estado e o motivo', () => {
+    expect(buyerStatusText(order, NOW)).toBe(
+      'A equipa do PAIÁ cancelou este pedido. Não tens nada a pagar.',
+    );
+    expect(closedReason(order)).toBe('O vendedor não respondeu ao pedido em 3 dias.');
+  });
+  it('o histórico', () => {
+    expect(
+      historyLine({ type: 'cancelled', actorRole: 'admin', createdAt: '2026-11-30T09:45:00Z' }),
+    ).toBe('A equipa do PAIÁ cancelou o pedido.');
   });
 });

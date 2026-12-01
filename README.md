@@ -186,6 +186,19 @@ Cada ação fica registada (`moderation_actions` e `store_decisions`) com quem, 
 
 **Experimentar em local.** O ponta a ponta `e2e/moderation.spec.ts` cria uma administradora, resolve uma denúncia, suspende e reativa uma loja e modera uma avaliação, com o axe em desktop.
 
+## Gestão e suporte
+
+Mais dois ecrãs da administração (só para administradores):
+
+| Rota                | Ecrã     | O que faz                                                                                                                                                                                |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/admin/categorias` | A05r     | Adicionar, mudar o nome, ordenar e mostrar/esconder as categorias. Nunca se apagam; uma escondida sai do Início e dos filtros, mas os produtos e as lojas que a usam continuam visíveis  |
+| `/admin/suporte`    | A06–A06c | Procurar um pedido pelo código, ver o histórico e cancelá-lo pela equipa (com motivo, que o comprador e o vendedor veem); procurar uma pessoa pelo nome e ver os contactos só com motivo |
+
+Ver os contactos de alguém exige um motivo e fica em `admin_access_log` (quem, quando, porquê), visível na mesma página. As listas nunca mostram email nem telefone. Um administrador não cancela pedidos da sua loja nem seus, nem vê os seus próprios contactos por aqui.
+
+**Experimentar em local.** O ponta a ponta `e2e/support.spec.ts` cria uma administradora, cria e esconde uma categoria, cancela um pedido «Por aceitar» (a compradora vê-o cancelado pela equipa) e vê contactos com motivo, com o axe em desktop.
+
 ## Trabalhar com vários agentes
 
 O PAIÁ é desenvolvido com vários agentes (Claude Code, Cursor, Antigravity), alternados quando um deles fica sem tokens. Para que qualquer um continue no ponto certo:

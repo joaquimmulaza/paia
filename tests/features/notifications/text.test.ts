@@ -119,3 +119,13 @@ describe('notificationText · moderação (F4b1)', () => {
     ).toEqual({ text, hint, to });
   });
 });
+
+describe('cancelado pela equipa (K04e)', () => {
+  it.each([false, true])('o mesmo texto para os dois lados (vendedor: %s)', (forSeller) => {
+    const t = notificationText(
+      notification({ type: 'order_cancelled', forSeller, orderCancelledBy: 'admin' }),
+    );
+    expect(t.text).toBe('A equipa do PAIÁ cancelou o pedido #A3F2K9.');
+    expect(t.hint).toBe('Vê o motivo no pedido.');
+  });
+});

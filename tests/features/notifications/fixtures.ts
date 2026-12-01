@@ -17,6 +17,7 @@ export function notification(overrides: Partial<AppNotification> = {}): AppNotif
     buyerDisplayName: 'Marta S.',
     productId: null,
     productName: null,
+    orderCancelledBy: null,
     readAt: null,
     createdAt: '2026-11-30T08:40:00Z',
     ...overrides,

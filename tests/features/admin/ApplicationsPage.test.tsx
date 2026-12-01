@@ -118,18 +118,21 @@ describe('ApplicationsPage (A01)', () => {
     expect(within(filters).getByRole('button', { name: 'Aprovadas' })).toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Administração' });
-    // O primeiro link é o logótipo; depois as secções do F2 e do F4b1, por esta ordem.
+    // O primeiro link é o logótipo; depois as secções do F2, do F4b1 e do F4b2, por esta ordem.
     const links = within(nav).getAllByRole('link').slice(1);
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/admin/candidaturas',
       '/admin/lojas',
       '/admin/produtos',
       '/admin/denuncias',
+      '/admin/categorias',
+      '/admin/suporte',
       '/admin/destaques',
     ]);
     expect(links[0]).toHaveAccessibleName('Candidaturas, 2 por analisar');
     expect(links[0]).toHaveAttribute('aria-current', 'page');
-    expect(links[4]).toHaveAccessibleName('Destaques');
+    expect(links[5]).toHaveAccessibleName('Utilizadores e pedidos');
+    expect(links[6]).toHaveAccessibleName('Destaques');
   });
 
   it('lista as pendentes e mostra a primeira no detalhe, com o dono e a idade da conta', async () => {

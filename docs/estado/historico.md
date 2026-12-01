@@ -173,3 +173,19 @@ Testes estabilizados: os `findBy`/`waitFor` do Testing Library esperam até 10 s
 
 - **F4a e F4b1 no remoto (2026-12-01, com autorização do responsável):** depois do merge do PR #8, a produção falhava na administração (Lojas, Produtos, Denúncias, e as Candidaturas pelo contador) e dizia «Já passaram 30 dias» num pedido concluído na véspera: a Vercel já servia o código do F4, mas o remoto parou no F3. Aplicadas `20261201000000_f4a_confianca` e `20261202000000_f4b1_moderacao` com o MCP do Supabase, uma de cada vez, e as versões alinhadas no histórico. Antes: 0 suspensões e sem tabelas `reports`/`reviews` (os CHECKs novos não tinham linhas a validar). Depois, iguais ao local: as 117 funções de `public` e `private` (md5 uma a uma), os grants a `anon`/`authenticated` em funções, tabelas e colunas, as constraints, as colunas, as políticas, o RLS e os enums. O pedido concluído traz `review_deadline`. Avisos de segurança: os esperados (RLS sem políticas nas tabelas lidas por funções; funções `SECURITY DEFINER` que verificam quem chama; «Leaked password protection» desligada).
 - **A03c · vazio da moderação com caminho (2026-12-01, desenho aprovado pelo responsável, Lote 8 v61):** «Com denúncias» sem resultados mostra «Também podes ver todos os produtos…» e «Ver todos os produtos» (nas avaliações, «Ver todas as avaliações»), que muda o filtro para «Todos»/«Todas» e põe o foco no filtro. Só cliente; sem migração.
+
+### F4b2 · Gestão e suporte (branch `claude/nifty-heisenberg-03uoiz`)
+
+| Tarefa | Commits |
+|---|---|
+| 1. Desenhos («Lote 9 · F4b2 · Gestão e suporte», canvas v62, com o X06) | sem commit; aprovados pelo responsável em 2026-12-01 |
+| 2. Esquema, cancelamento pela equipa e registo de acessos | `1b8efb6` |
+| 3. Categorias (base de dados) | `599de0b` |
+| 4. Leituras do suporte e contactos com motivo | `0fc8a52` |
+| 5. Cancelado pela equipa no cliente | `04614a6` |
+| 6. A05r · Categorias | `4620e0b` |
+| 7. A06 · Pedidos e cancelar | `96ac16f` |
+| 8. A06c · Utilizadores e contactos | `e7edf40` |
+| 9. Ponta a ponta (`e2e/support.spec.ts`), README e verificação | commit desta tarefa |
+
+- **F4b2 no remoto (2026-12-01, com autorização do responsável, antes do merge do PR #10):** aplicadas `20261203000000_f4b2_tipos` e `20261203000100_f4b2_gestao_suporte` com o MCP do Supabase, uma de cada vez, e as versões alinhadas no histórico. São aditivas e compatíveis com o código anterior (a coluna nova de `list_my_notifications` é ignorada pelo cliente antigo). Depois, iguais ao local: as 130 funções de `public` e `private` (md5 uma a uma), os grants a `anon`/`authenticated` em funções e tabelas, as constraints, as colunas e os enums; `admin_access_log` com RLS.

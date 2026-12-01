@@ -11,13 +11,16 @@ import { countPendingApplications } from './applications-api';
 import { useOpenReportsCount } from './moderation-queries';
 import { adminKeys } from './queries';
 
-export type AdminSection = 'candidaturas' | 'lojas' | 'produtos' | 'denuncias' | 'destaques';
+export type AdminSection =
+  'candidaturas' | 'lojas' | 'produtos' | 'denuncias' | 'categorias' | 'suporte' | 'destaques';
 
 const ITEMS: { id: AdminSection; label: string; to: string }[] = [
   { id: 'candidaturas', label: 'Candidaturas', to: '/admin/candidaturas' },
   { id: 'lojas', label: 'Lojas', to: '/admin/lojas' },
   { id: 'produtos', label: 'Produtos', to: '/admin/produtos' },
   { id: 'denuncias', label: 'Denúncias', to: '/admin/denuncias' },
+  { id: 'categorias', label: 'Categorias', to: '/admin/categorias' },
+  { id: 'suporte', label: 'Utilizadores e pedidos', to: '/admin/suporte' },
   { id: 'destaques', label: 'Destaques', to: '/admin/destaques' },
 ];
 

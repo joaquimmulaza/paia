@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MESSAGES, translateAuthError, translateDbError } from '@/lib/errors';
+import { MESSAGES, isKnownDbCode, translateAuthError, translateDbError } from '@/lib/errors';
 
 const GENERIC = 'Algo correu mal. Tenta outra vez.';
 
@@ -187,5 +187,25 @@ describe('códigos da moderação (F4b1)', () => {
   it('na moderação, ALREADY_DECIDED diz que alguém já decidiu', () => {
     expect(translateDbError('ALREADY_DECIDED', 'moderation')).toBe(MESSAGES.reportAlreadyDecided);
     expect(translateDbError('ALREADY_DECIDED')).toBe(MESSAGES.alreadyDecided);
+  });
+});
+
+describe('erros da gestão e do suporte (F4b2)', () => {
+  it.each([
+    ['NAME_TAKEN', undefined, 'Já existe uma categoria com esse nome.'],
+    ['NAME_REQUIRED', undefined, 'Escreve o nome da categoria.'],
+    ['REASON_REQUIRED', 'support', 'Escreve o motivo (5 caracteres ou mais).'],
+    [
+      'ALREADY_DECIDED',
+      'support',
+      'Este pedido mudou entretanto. Atualizámos o estado; vê se ainda precisas de o cancelar.',
+    ],
+    ['INVALID_TRANSITION', 'support', 'Este pedido já não se pode cancelar.'],
+  ] as const)('%s (%s)', (code, context, text) => {
+    expect(translateDbError(code, context)).toBe(text);
+  });
+  it('os códigos novos são conhecidos', () => {
+    expect(isKnownDbCode('NAME_TAKEN')).toBe(true);
+    expect(isKnownDbCode('NAME_REQUIRED')).toBe(true);
   });
 });
