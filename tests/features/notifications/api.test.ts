@@ -45,6 +45,7 @@ describe('listMyNotifications', () => {
       buyerDisplayName: 'Lia M.',
       productId: null,
       productName: null,
+      orderCancelledBy: null,
       readAt: null,
       createdAt: '2026-11-28T09:00:00+00:00',
     });

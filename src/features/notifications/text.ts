@@ -46,7 +46,9 @@ export function notificationText(n: AppNotification): NotificationText {
     case 'order_rejected':
       return done(`${store} rejeitou o pedido ${code}.`);
     case 'order_cancelled':
-      return done(`O pedido ${code} foi cancelado.`);
+      return n.orderCancelledBy === 'admin'
+        ? done(`A equipa do PAIÁ cancelou o pedido ${code}.`, 'Vê o motivo no pedido.')
+        : done(`O pedido ${code} foi cancelado.`);
     case 'location_proposed':
       return n.forSeller
         ? done(

@@ -117,6 +117,13 @@ export const MESSAGES = {
   noteRequired: 'Escreve uma nota interna a explicar a decisão.',
   reportAlreadyDecided: 'Outra pessoa da equipa já decidiu isto. Atualizámos a lista.',
   moderationReasonRequired: 'Escreve o motivo que o dono vai ver.',
+  categoryNameTaken: 'Já existe uma categoria com esse nome.',
+  categoryNameRequired: 'Escreve o nome da categoria.',
+  supportReasonRequired: 'Escreve o motivo (5 caracteres ou mais).',
+  supportCancelReasonRequired: 'Escreve o motivo do cancelamento (5 caracteres ou mais).',
+  supportOrderChanged:
+    'Este pedido mudou entretanto. Atualizámos o estado; vê se ainda precisas de o cancelar.',
+  supportCannotCancel: 'Este pedido já não se pode cancelar.',
   decisionRequired: 'Escolhe uma decisão.',
   suspensionReasonRequired: 'Escolhe o motivo.',
   /** `mb` com vírgula decimal quando não é inteiro (por exemplo 16,3). */
@@ -198,6 +205,8 @@ const DB_BY_CODE: Record<string, string> = {
   // Só aparecem por erro de programação: texto genérico, mas são códigos conhecidos.
   INVALID_FILTER: MESSAGES.generic,
   INVALID_INPUT: MESSAGES.generic,
+  NAME_TAKEN: MESSAGES.categoryNameTaken,
+  NAME_REQUIRED: MESSAGES.categoryNameRequired,
 };
 
 /**
@@ -224,13 +233,21 @@ const MODERATION_BY_CODE: Record<string, string> = {
   MESSAGE_REQUIRED: MESSAGES.moderationReasonRequired,
 };
 
+/** No suporte (A06): o motivo da equipa, e o pedido que mudou entretanto. */
+const SUPPORT_BY_CODE: Record<string, string> = {
+  REASON_REQUIRED: MESSAGES.supportReasonRequired,
+  ALREADY_DECIDED: MESSAGES.supportOrderChanged,
+  INVALID_TRANSITION: MESSAGES.supportCannotCancel,
+};
+
 /** Onde o erro aconteceu, quando o mesmo código tem textos diferentes. */
-export type ErrorContext = 'order' | 'report' | 'moderation';
+export type ErrorContext = 'order' | 'report' | 'moderation' | 'support';
 
 const BY_CONTEXT: Record<ErrorContext, Record<string, string>> = {
   order: ORDER_BY_CODE,
   report: REPORT_BY_CODE,
   moderation: MODERATION_BY_CODE,
+  support: SUPPORT_BY_CODE,
 };
 
 function lookup(table: Record<string, string>, key: string | undefined): string | undefined {

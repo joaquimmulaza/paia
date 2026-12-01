@@ -21,6 +21,8 @@ export interface AppNotification {
   /** O produto das notificações de produto (F4b1); nulo nas outras. */
   productId: string | null;
   productName: string | null;
+  /** Quem cancelou, nas `order_cancelled` (F4b2: a equipa tem o seu texto); nulo nas outras. */
+  orderCancelledBy: Database['public']['Enums']['order_party'] | null;
   readAt: string | null;
   createdAt: string;
 }
