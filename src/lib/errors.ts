@@ -117,6 +117,8 @@ export const MESSAGES = {
   noteRequired: 'Escreve uma nota interna a explicar a decisão.',
   reportAlreadyDecided: 'Outra pessoa da equipa já decidiu isto. Atualizámos a lista.',
   moderationReasonRequired: 'Escreve o motivo que o dono vai ver.',
+  decisionRequired: 'Escolhe uma decisão.',
+  suspensionReasonRequired: 'Escolhe o motivo.',
   /** `mb` com vírgula decimal quando não é inteiro (por exemplo 16,3). */
   imageTooLarge: (mb: number) =>
     `A imagem tem ${Number.isInteger(mb) ? mb : mb.toFixed(1).replace('.', ',')} MB. Escolhe uma com até 15 MB.`,
