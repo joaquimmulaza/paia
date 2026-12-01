@@ -6,7 +6,7 @@
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança. F4a (avaliações e denúncias) feito e em `main`; **F4b1 · Moderação em desenho**; F4b2 · Gestão e suporte por desenhar.
+- **Fase atual:** F4 · Confiança. F4a (avaliações e denúncias) e F4b1 (moderação) feitos, em `main` e no remoto; **F4b2 · Gestão e suporte por desenhar**. Depois, a última fase: F5 · PWA e piloto.
 - **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
 - **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** as 10 tarefas do plano, commits `f4a16fc..HEAD` (ver `docs/estado/historico.md`). Desenhos do Lote 7 e X04 aprovados pelo responsável em 2026-12-01, com as duas propostas (aviso neutro ao apagar um produto; legendas «Mau» e «Razoável»). `npm run verify` 10/10 na sessão: 1179 Vitest, 1119 pgTAP, 17 ponta a ponta.
 - **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
@@ -37,7 +37,7 @@
 | F1 · Catálogo | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md` |
 | F2 · Vender | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md` |
 | F3 · Pedidos | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança | F4a em main (migração por aplicar no remoto); F4b1 em desenho; F4b2 por desenhar | `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` |
+| F4 · Confiança | F4a e F4b1 em main e no remoto; F4b2 por desenhar | `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` |
 | F5 · PWA e piloto | Por planear (ícones já feitos) | — |
 
 Os planos das fases feitas são histórico: não precisas de os ler para continuar.
