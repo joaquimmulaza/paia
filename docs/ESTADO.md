@@ -6,6 +6,7 @@
 
 ## Agora
 
+- **2026-12-01:** F3 e «confirmar o email» estão em `main` (PRs #3 a #5). Começou o **F4 · Confiança** (desenho com `superpowers:brainstorming`, branch `claude/nifty-heisenberg-03uoiz`). O Graphify passou a fazer parte do fluxo (ver `AGENTS.md`, «Graphify: o mapa do código»).
 - **Confirmar o email no registo (2026-11-30, branch `claude/pensive-ptolemy-iax6br`):** feito — K02b, K01d, K02c e a rota `/confirmar` (desenho aprovado pelo responsável; spec `docs/superpowers/specs/2026-11-30-confirmar-email-design.md`, plano `docs/superpowers/plans/2026-11-30-confirmar-email.md`). Commits `01564d1..HEAD`. **Ação do responsável antes do merge:** juntar `https://paia-ugs.vercel.app/confirmar` às Redirect URLs do Supabase remoto; sem isso, a ligação do email cai no Site URL e a sessão não abre. Falta o merge em `main`, só com autorização.
 - **Fase atual:** F3 · Pedidos, **em revisão**: as 12 tarefas estão feitas no branch `f3-pedidos-vendedor`; falta a revisão final do branch (desenho em `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
@@ -40,8 +41,8 @@
 | F0 · Fundação        | Feita, em main | `docs/superpowers/plans/2026-11-25-f0-fundacao.md`          |
 | F1 · Catálogo        | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md`          |
 | F2 · Vender          | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md`            |
-| F3 · Pedidos         | Em pausa (Tasks 1 a 9 feitas; faltam 10 a 12) | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança       | Por planear    | —                                                           |
+| F3 · Pedidos         | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
+| F4 · Confiança       | Em desenho (2026-12-01) | —                                                           |
 | F5 · PWA e piloto    | Por planear    | —                                                           |
 
 ## Tarefas feitas
@@ -138,6 +139,7 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o `supabase/config.jsonc` (formato da CLI 3.4) substitui o `config.toml`.
 - Ruling: `edge_runtime` está desligado localmente — a imagem estava corrompida; volta a ligar com a primeira Edge Function.
 - Ruling: zod 4 em vez do zod 3 do plano — o zod 3 tinha um aviso de segurança alto sem correção.
+- Ruling: o Graphify (MCP hospedado, repositório indexado a partir de `main`) entra no fluxo para a estrutura do código; a frescura confirma-se comparando `commitSha` com `HEAD`, e a memória do Graphify (`remember`) não se usa — o `docs/ESTADO.md` continua a ser a única memória comum — custo: nenhum; um agente sem o MCP trabalha como antes.
 - Ruling: o que não estiver desenhado (ecrã, estado, aviso ou texto) é desenhado primeiro no Claude Design, no canvas dos ecrãs, e só depois implementado — regra do responsável; os estados do A07 que tinham ido para o código sem desenho foram desenhados depois (A07b, A07c, K03b) e o código alinhado.
 - Ruling: `.claude/` fica fora do ESLint e do Prettier — as worktrees que a app cria lá dentro partiam o `npm run verify`.
 - Ruling: o React fica no 18.3; os componentes shadcn podem ser escritos à mão quando a CLI os não oferece para React 18.
