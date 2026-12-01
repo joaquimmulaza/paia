@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-do
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
 import { FeaturesPage } from '@/features/admin/FeaturesPage';
 import { RequireAdmin } from '@/features/admin/RequireAdmin';
+import { ConfirmEmailPage } from '@/features/auth/ConfirmEmailPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ProfilePage } from '@/features/auth/ProfilePage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
@@ -98,6 +99,8 @@ export const routes: RouteObject[] = [
   },
   // Aberta: a ligação do email traz os tokens no fragmento e a página abre a sessão sozinha.
   { path: '/recuperar', element: <ResetPasswordPage /> },
+  // Aberta: a ligação de confirmação do registo traz os tokens no fragmento (K02c se já não servir).
+  { path: '/confirmar', element: <ConfirmEmailPage /> },
   {
     path: '/criar-conta',
     element: (

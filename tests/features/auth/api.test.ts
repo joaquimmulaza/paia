@@ -9,6 +9,7 @@ const { auth, rpc } = vi.hoisted(() => ({
     setSession: vi.fn(),
     getSession: vi.fn(),
     updateUser: vi.fn(),
+    resend: vi.fn(),
   },
   rpc: vi.fn(),
 }));
@@ -17,8 +18,10 @@ vi.mock('@/lib/supabase', () => ({ supabase: { auth, rpc } }));
 import {
   getMyProfile,
   hasRecoverySession,
+  hasSession,
   LINK_EXPIRED,
   requestPasswordReset,
+  resendConfirmation,
   signIn,
   signOut,
   signUp,
@@ -61,8 +64,25 @@ describe('signUp', () => {
             class_group: 'A',
           },
         },
+        emailRedirectTo: `${window.location.origin}/confirmar`,
       },
     });
+  });
+
+  it('sem sessão (confirmação de email ligada) devolve «confirm-email»', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBe('confirm-email');
+  });
+
+  it('com sessão (confirmação desligada) devolve «signed-in»', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: { access_token: 't' } },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBe('signed-in');
   });
 
   it('não envia academic para professores', async () => {
@@ -101,9 +121,68 @@ describe('signUp', () => {
     await expect(signUp(student)).rejects.toThrow('Algo correu mal. Tenta outra vez.');
   });
 
+  it('email já registado com a confirmação ligada (utilizador sem identidades) dá erro', async () => {
+    // Com «Confirm email» ligado, o GoTrue não devolve erro para um email que já existe:
+    // devolve um utilizador falso com `identities: []` e sem sessão.
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).rejects.toThrow(
+      'Não foi possível criar a conta. Se já tens conta, entra.',
+    );
+  });
+
+  it('conta nova com a confirmação ligada (com identidade, sem sessão) não dá erro', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { id: 'x', identities: [{ id: 'i' }] }, session: null },
+      error: null,
+    });
+    await expect(signUp(student)).resolves.toBe('confirm-email');
+  });
+
   it('erros de rede também dão mensagem genérica', async () => {
     auth.signUp.mockRejectedValue(new TypeError('fetch failed 127.0.0.1'));
     await expect(signUp(student)).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+  });
+});
+
+describe('resendConfirmation', () => {
+  it('pede outra ligação de registo com o redirect para /confirmar', async () => {
+    auth.resend.mockResolvedValue({ error: null });
+    await resendConfirmation('maria@example.com');
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'maria@example.com',
+      options: { emailRedirectTo: `${window.location.origin}/confirmar` },
+    });
+  });
+
+  it('o limite do GoTrue dá a mensagem do limite', async () => {
+    auth.resend.mockResolvedValue({
+      error: { code: 'over_email_send_rate_limit', status: 429, message: 'x' },
+    });
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow(
+      'Pediste muitas ligações. Espera um minuto e tenta outra vez.',
+    );
+  });
+
+  it('outro erro do GoTrue ou falha de rede dão a mensagem genérica', async () => {
+    auth.resend.mockResolvedValue({ error: { status: 500, message: 'boom 10.0.0.1' } });
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+    auth.resend.mockRejectedValue(new TypeError('fetch failed'));
+    await expect(resendConfirmation('a@b.ao')).rejects.toThrow('Algo correu mal. Tenta outra vez.');
+  });
+});
+
+describe('hasSession', () => {
+  it('verdadeiro só com sessão; erros dão falso', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: 't' } } });
+    await expect(hasSession()).resolves.toBe(true);
+    auth.getSession.mockResolvedValue({ data: { session: null } });
+    await expect(hasSession()).resolves.toBe(false);
+    auth.getSession.mockRejectedValue(new Error('x'));
+    await expect(hasSession()).resolves.toBe(false);
   });
 });
 

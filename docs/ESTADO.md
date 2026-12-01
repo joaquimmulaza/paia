@@ -6,6 +6,7 @@
 
 ## Agora
 
+- **Confirmar o email no registo (2026-11-30, branch `claude/pensive-ptolemy-iax6br`):** feito — K02b, K01d, K02c e a rota `/confirmar` (desenho aprovado pelo responsável; spec `docs/superpowers/specs/2026-11-30-confirmar-email-design.md`, plano `docs/superpowers/plans/2026-11-30-confirmar-email.md`). Commits `01564d1..HEAD`. **Ação do responsável antes do merge:** juntar `https://paia-ugs.vercel.app/confirmar` às Redirect URLs do Supabase remoto; sem isso, a ligação do email cai no Site URL e a sessão não abre. Falta o merge em `main`, só com autorização.
 - **Fase atual:** F3 · Pedidos, **em revisão**: as 12 tarefas estão feitas no branch `f3-pedidos-vendedor`; falta a revisão final do branch (desenho em `docs/superpowers/specs/2026-11-28-f3-pedidos-design.md`). O F2 está feito, em `main` e online.
 - **Plano:** `docs/superpowers/plans/2026-11-28-f3-pedidos.md` (12 tarefas), aprovado pelo responsável em 2026-11-28. As Tasks 1–9 correram por subagentes; a partir da Task 10 (2026-11-30), por ordem do responsável, a execução é inline (`superpowers:executing-plans`) com uma só revisão final.
 - **Tarefa seguinte:** revisão final feita (ver «Do F3, para decidir»); falta o merge em `main` só com autorização do responsável. A migração do F3 já está no remoto; este branch não muda a base (só o `seed.sql`, que é só local).
@@ -142,6 +143,11 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 - Ruling: o React fica no 18.3; os componentes shadcn podem ser escritos à mão quando a CLI os não oferece para React 18.
 - Ruling: os testes e2e correm com `workers: 1` e repõem exatamente o estado do seed no fim — a instabilidade do e2e custaria cada `verify` seguinte.
 - Ruling: o `Button` tem `type="button"` por omissão — os formulários têm de passar `type="submit"`.
+- Ruling (2026-11-30, correção do registo): com a confirmação de email ligada (remoto), o GoTrue não dá erro para um email já registado e devolve um utilizador sem identidades; `signUp` trata `identities: []` como «Não foi possível criar a conta. Se já tens conta, entra.», a mesma mensagem que o local já dava (`user_already_exists`). Verificado no remoto (só leitura): não há contas duplicadas (10 utilizadores, 10 emails, 10 perfis). Os emails ficam em `auth.users` (Authentication → Users no painel), não em `public.profiles`, de propósito — custo: a mensagem revela que o email existe (enumeração já aceite, ver «Antes do piloto»).
+- Ruling (2026-11-30, confirmar o email): a ligação do email abre `/confirmar` (como o `/recuperar`), lida pelo próprio ecrã com `detectSessionInUrl: false` — custo: o responsável tem de juntar o endereço às Redirect URLs.
+- Ruling (2026-11-30, confirmar o email): o aviso do K01d usa o tom de erro do K01 (danger-tint) e não o warning-tint da prancha, porque o tom warning do `AuthErrorAlert` tem o ícone de «reposto» — custo: pequena diferença de cor face à prancha.
+- Ruling (2026-11-30, confirmar o email): o reenvio do K01d vai para o email com que se tentou entrar; depois de um erro o botão fica para tentar outra vez, e o foco volta ao botão ou vai para «Enviámos outra ligação.» — custo: nenhum.
+- Ruling (2026-11-30, confirmar o email): `startRecoverySession` ficou com o nome (só faz `setSession`) e serve também o `/confirmar` — custo: nome menos exato.
 
 ### Base de dados
 
@@ -317,6 +323,8 @@ Estas são as decisões tomadas durante a execução que não estavam nos planos
 ### Antes do piloto ou do lançamento público
 
 - Confirmação de email no registo e CAPTCHA (hoje a enumeração de emails no registo é aceite em desenvolvimento).
+- ~~Registo com a confirmação de email ligada (online)~~: resolvido em 2026-11-30 (K02b, K01d, K02c, `/confirmar`).
+- **Do «confirmar o email», para decidir:** «Espera um minuto» / «daqui a um minuto» também aparece quando o limite é o por hora do SMTP; quem já tem sessão e abre uma ligação expirada vê o K02c (o «Entrar» leva-o ao perfil); o botão de reenvio do K01d está dentro do `role="alert"`. Não verificados: `npm run verify` com Docker (pgTAP, e2e e axe), e o fluxo real com email no remoto.
 - Carregamento por rota (o bundle tem mais de 700 kB) e um índice de trigramas para a pesquisa, quando o catálogo crescer.
 - Logótipo completo recortado e transparente (o cabeçalho ainda usa `paia-logo.png`). Os ícones da PWA estão feitos (2026-11-30); falta a aprovação do responsável antes do piloto (§14).
   - Ícones da PWA aprovados pelo responsável em 2026-11-30 e juntos em `main`.

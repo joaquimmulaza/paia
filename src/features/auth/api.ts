@@ -39,7 +39,16 @@ async function run(
   if (error) throw new Error(translate(error));
 }
 
-export async function signUp(input: SignUpInput): Promise<void> {
+/** A ligação do email de confirmação abre `/confirmar` (tem de estar nas Redirect URLs do Supabase). */
+function confirmRedirect(): string {
+  return `${window.location.origin}/confirmar`;
+}
+
+/**
+ * Cria a conta. `'confirm-email'` quando o GoTrue não abriu sessão (confirmação de email ligada):
+ * o ecrã mostra o K02b em vez de seguir como se a pessoa já tivesse entrado.
+ */
+export async function signUp(input: SignUpInput): Promise<'signed-in' | 'confirm-email'> {
   const data: Record<string, unknown> = {
     full_name: input.fullName,
     phone: input.phone,
@@ -54,10 +63,37 @@ export async function signUp(input: SignUpInput): Promise<void> {
       class_group: input.academic.classGroup,
     };
   }
-  await run(
-    () => supabase.auth.signUp({ email: input.email, password: input.password, options: { data } }),
-    translateSignUpError,
-  );
+  let result: Awaited<ReturnType<typeof supabase.auth.signUp>>;
+  try {
+    result = await supabase.auth.signUp({
+      email: input.email,
+      password: input.password,
+      options: { data, emailRedirectTo: confirmRedirect() },
+    });
+  } catch {
+    throw new Error(MESSAGES.generic);
+  }
+  if (result.error) throw new Error(translateSignUpError(result.error));
+  // Com a confirmação de email ligada (remoto), o GoTrue não dá erro para um email já registado:
+  // devolve um utilizador falso, sem identidades. Sem isto, o registo parecia ter corrido bem.
+  if (result.data?.user?.identities?.length === 0) throw new Error(MESSAGES.signUpFailed);
+  return result.data?.session ? 'signed-in' : 'confirm-email';
+}
+
+/** Reenvia a ligação de confirmação (K02b e K01d). Só o limite do GoTrue tem mensagem própria. */
+export async function resendConfirmation(email: string): Promise<void> {
+  let error: AuthLikeError | null;
+  try {
+    ({ error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: confirmRedirect() },
+    }));
+  } catch {
+    throw new Error(MESSAGES.generic);
+  }
+  if (!error) return;
+  throw new Error(isRateLimited(error) ? MESSAGES.resetRateLimited : MESSAGES.generic);
 }
 
 export async function signIn(input: SignInInput): Promise<void> {
@@ -71,6 +107,14 @@ export async function signOut(scope: 'local' | 'global'): Promise<void> {
 }
 
 const RESET_RATE_LIMIT_CODES = new Set(['over_email_send_rate_limit', 'over_request_rate_limit']);
+
+function isRateLimited(error: AuthLikeError): boolean {
+  return (
+    (error.code !== undefined && RESET_RATE_LIMIT_CODES.has(error.code)) ||
+    error.message === 'email rate limit exceeded' ||
+    error.status === 429
+  );
+}
 
 /**
  * Pede o email de recuperação. Resolve sempre da mesma maneira, exista ou não a conta (sem enumeração):
@@ -86,11 +130,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     throw new Error(MESSAGES.generic);
   }
   if (!error) return;
-  const limited =
-    (error.code !== undefined && RESET_RATE_LIMIT_CODES.has(error.code)) ||
-    error.message === 'email rate limit exceeded' ||
-    error.status === 429;
-  if (limited) throw new Error(MESSAGES.resetRateLimited);
+  if (isRateLimited(error)) throw new Error(MESSAGES.resetRateLimited);
   if (!error.status || error.status >= 500) throw new Error(MESSAGES.generic);
 }
 
@@ -113,6 +153,16 @@ function authMethods(accessToken: string): string[] {
       .filter((m): m is string => typeof m === 'string');
   } catch {
     return [];
+  }
+}
+
+/** Verdadeiro se já há sessão neste browser. Erros contam como «sem sessão». */
+export async function hasSession(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session);
+  } catch {
+    return false;
   }
 }
 
