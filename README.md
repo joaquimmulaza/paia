@@ -172,6 +172,20 @@ O comprador avalia a loja depois de um pedido **concluído**, uma vez por pedido
 
 **Experimentar em local.** O seed tem duas avaliações na Mimos da Teresa (do Kiko, com comentário, e da Rita, sem). O ponta a ponta `e2e/trust.spec.ts` avalia, denuncia e corre o axe no K05, na loja, na lista de avaliações e com a folha aberta.
 
+## Moderação
+
+A equipa do PAIÁ resolve as denúncias e modera o conteúdo em três ecrãs da administração (só para administradores):
+
+| Rota               | Ecrã | O que faz                                                                                                                                                                                           |
+| ------------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/admin/denuncias` | A04  | Fila das denúncias (abertas da mais antiga; resolvidas). A decisão depende do alvo: ocultar o produto ou a avaliação, suspender a loja, «Aviso registado» (pessoa) ou «Sem ação» (com nota interna) |
+| `/admin/produtos`  | A03  | Ocultar e voltar a mostrar produtos e (em `?ver=avaliacoes`) avaliações, com motivo                                                                                                                 |
+| `/admin/lojas`     | A02  | Suspender (motivo e nota para o dono) e reativar lojas                                                                                                                                              |
+
+Cada ação fica registada (`moderation_actions` e `store_decisions`) com quem, quando e porquê, avisa o dono e fecha as denúncias abertas sobre o mesmo alvo; quem denunciou recebe «A tua denúncia foi analisada.», sem a decisão. Ninguém vê quem denunciou. Uma loja suspensa mostra o motivo em `/vender/estado`; os pedidos em curso continuam. Não há bloqueio de contas.
+
+**Experimentar em local.** O ponta a ponta `e2e/moderation.spec.ts` cria uma administradora, resolve uma denúncia, suspende e reativa uma loja e modera uma avaliação, com o axe em desktop.
+
 ## Trabalhar com vários agentes
 
 O PAIÁ é desenvolvido com vários agentes (Claude Code, Cursor, Antigravity), alternados quando um deles fica sem tokens. Para que qualquer um continue no ponto certo:

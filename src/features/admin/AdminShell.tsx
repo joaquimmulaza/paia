@@ -75,9 +75,7 @@ export function AdminShell({ active, children }: { active: AdminSection; childre
                 >
                   {counts[item.id]?.n}
                 </span>
-                <span className="sr-only">
-                  , {counts[item.id]?.n} {counts[item.id]?.sr}
-                </span>
+                <span className="sr-only">{`, ${counts[item.id]?.n} ${counts[item.id]?.sr}`}</span>
               </>
             )}
           </Link>

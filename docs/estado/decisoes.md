@@ -173,3 +173,6 @@
 - Ruling: `admin_resolve_report` devolve quantas denúncias fecha e liga a ação nova à denúncia; as listas da administração devolvem até 50, sem cursor (como o A01) — custo: paginação se o piloto crescer.
 - Ruling: a moderação usa `exec`/`RpcError` (com o código) e o contexto de erros `'moderation'`; as chaves começam por `['me','admin','moderation', userId]` — custo: dois padrões de chamada na administração.
 - Ruling: o seed recalcula as médias das lojas no fim (só a Mimos da Teresa tem avaliações: 4,5 · 2) — custo: nenhum.
+- Ruling: o menu da administração tem Candidaturas, Lojas, Produtos, Denúncias (com o número de abertas) e Destaques; classes partilhadas em `admin-ui.ts`, rótulos em `moderation-labels.ts` — custo: nenhum.
+- Ruling: o V03c lê a última suspensão de `get_my_store_decisions` (com `suspension_reason`) — custo: nenhum.
+- Ruling: correções do F4a feitas no F4b1: `create_review` com `for no key update`; K05 avalia o prazo ao abrir; nome acessível «Denunciar a avaliação (há N dias)»; contador na folha «Denunciar»; foco no motivo em falta do `SellerCancelSheet` — custo: nenhum.

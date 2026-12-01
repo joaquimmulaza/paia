@@ -2,7 +2,7 @@
 // mais antiga) e «Resolvidas» (da mais recente); a lista à esquerda e o detalhe à direita.
 // Depois de resolver, passa à seguinte (ou ao vazio). Nunca mostra quem denunciou.
 import { CircleCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { AuthErrorAlert, errorMessage } from '@/features/auth/AuthErrorAlert';
 import { formatDayTime } from '@/lib/format';
@@ -29,7 +29,7 @@ export function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus>('open');
   const list = useReports(status);
   const count = useOpenReportsCount();
-  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const firstId = items[0]?.id ?? null;

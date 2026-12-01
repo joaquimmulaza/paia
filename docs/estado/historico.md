@@ -162,4 +162,11 @@ Testes estabilizados: os `findBy`/`waitFor` do Testing Library esperam até 10 s
 | 3. Ocultar, mostrar, suspender e reativar no servidor | `4b2de1b` |
 | 4. Fila e decisão das denúncias e leituras | `e187cb2` |
 | 5. Camada de dados no cliente | `3ac2afa` |
-| 1. Desenhos («Lote 8 · F4b1 · Moderação», com a X05) | sem commit; publicados em 2026-12-01, à espera de aprovação |
+| 1. Desenhos («Lote 8 · F4b1 · Moderação», com a X05) | sem commit; aprovados pelo responsável em 2026-12-01 |
+| 6. A04 · Denúncias | `d11d3d8` |
+| 7. A03 · Produtos e avaliações | `58bd870` |
+| 8. A02 · Lojas | `ac9488f` |
+| 9. Loja suspensa (V03c) e correções do F4a | `f08cc67` |
+| 10. Ponta a ponta (`e2e/moderation.spec.ts`), README e verificação | commit desta tarefa |
+
+Última verificação completa (2026-12-01, na sessão): `npm run verify` 10/10 — 1216 Vitest, 1222 pgTAP, 18 ponta a ponta, axe sem violações.
