@@ -81,6 +81,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"admin_access_log": {
+                  Row: {
+                    "admin_id": string,"created_at": string,"id": number,"reason": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "admin_id": string,"created_at"?: string,"id"?: never,"reason": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "admin_id"?: string,"created_at"?: string,"id"?: never,"reason"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admin_access_log_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"admin_users": {
                   Row: {
                     "created_at": string,"created_by": string | null,"user_id": string
@@ -575,6 +595,9 @@ isOneToOne: true
 "add_to_cart":
 { Args: { "p_product_id": string,"p_quantity"?: number }; Returns: number
                            },
+"admin_cancel_order":
+{ Args: { "p_expected_status": Database["public"]['Enums']["order_status"],"p_order_id": string,"p_reason": string }; Returns: undefined
+                           },
 "admin_count_open_reports":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -814,7 +837,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "academic_option_kind": "course"|"curricular_year"|"shift"|"class_group","affiliation": "student"|"teacher"|"staff","agreement_status": "buyer_proposed"|"seller_counter"|"agreed","completed_by": "buyer"|"auto","delivery_mode": "classroom"|"meeting_point"|"arrange","feature_source": "admin"|"paid","moderation_action": "hide"|"show","moderation_status": "visible"|"hidden","notification_type": "order_new"|"order_accepted"|"order_rejected"|"order_cancelled"|"location_proposed"|"location_agreed"|"order_ready"|"order_delivered"|"order_completed"|"store_approved"|"store_rejected"|"review_received"|"product_hidden"|"product_shown"|"store_suspended"|"store_reactivated"|"report_resolved","order_actor": "buyer"|"seller"|"admin"|"system","order_party": "buyer"|"seller","order_status": "pending_seller"|"accepted"|"ready_for_handover"|"delivered"|"completed"|"rejected"|"cancelled","report_reason": "expired"|"forbidden_product"|"misleading"|"personal_contacts"|"forbidden_products"|"offensive"|"scam"|"not_received"|"different_item"|"quality"|"seller_behaviour"|"no_show"|"personal_data"|"off_topic"|"other","report_resolution": "hidden"|"suspended"|"warning"|"no_action","report_status": "open"|"resolved","seller_cancel_reason": "buyer_no_show"|"buyer_gave_up","store_decision": "approved"|"rejected"|"suspended"|"reactivated","store_status": "draft"|"pending_approval"|"approved"|"rejected"|"suspended","suspension_reason": "confirmed_reports"|"forbidden_products"|"owner_request"|"other"
+            "academic_option_kind": "course"|"curricular_year"|"shift"|"class_group","affiliation": "student"|"teacher"|"staff","agreement_status": "buyer_proposed"|"seller_counter"|"agreed","completed_by": "buyer"|"auto","delivery_mode": "classroom"|"meeting_point"|"arrange","feature_source": "admin"|"paid","moderation_action": "hide"|"show","moderation_status": "visible"|"hidden","notification_type": "order_new"|"order_accepted"|"order_rejected"|"order_cancelled"|"location_proposed"|"location_agreed"|"order_ready"|"order_delivered"|"order_completed"|"store_approved"|"store_rejected"|"review_received"|"product_hidden"|"product_shown"|"store_suspended"|"store_reactivated"|"report_resolved","order_actor": "buyer"|"seller"|"admin"|"system","order_party": "buyer"|"seller"|"admin","order_status": "pending_seller"|"accepted"|"ready_for_handover"|"delivered"|"completed"|"rejected"|"cancelled","report_reason": "expired"|"forbidden_product"|"misleading"|"personal_contacts"|"forbidden_products"|"offensive"|"scam"|"not_received"|"different_item"|"quality"|"seller_behaviour"|"no_show"|"personal_data"|"off_topic"|"other","report_resolution": "hidden"|"suspended"|"warning"|"no_action","report_status": "open"|"resolved","seller_cancel_reason": "buyer_no_show"|"buyer_gave_up","store_decision": "approved"|"rejected"|"suspended"|"reactivated","store_status": "draft"|"pending_approval"|"approved"|"rejected"|"suspended","suspension_reason": "confirmed_reports"|"forbidden_products"|"owner_request"|"other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -934,7 +957,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "academic_option_kind": ["course", "curricular_year", "shift", "class_group"],"affiliation": ["student", "teacher", "staff"],"agreement_status": ["buyer_proposed", "seller_counter", "agreed"],"completed_by": ["buyer", "auto"],"delivery_mode": ["classroom", "meeting_point", "arrange"],"feature_source": ["admin", "paid"],"moderation_action": ["hide", "show"],"moderation_status": ["visible", "hidden"],"notification_type": ["order_new", "order_accepted", "order_rejected", "order_cancelled", "location_proposed", "location_agreed", "order_ready", "order_delivered", "order_completed", "store_approved", "store_rejected", "review_received", "product_hidden", "product_shown", "store_suspended", "store_reactivated", "report_resolved"],"order_actor": ["buyer", "seller", "admin", "system"],"order_party": ["buyer", "seller"],"order_status": ["pending_seller", "accepted", "ready_for_handover", "delivered", "completed", "rejected", "cancelled"],"report_reason": ["expired", "forbidden_product", "misleading", "personal_contacts", "forbidden_products", "offensive", "scam", "not_received", "different_item", "quality", "seller_behaviour", "no_show", "personal_data", "off_topic", "other"],"report_resolution": ["hidden", "suspended", "warning", "no_action"],"report_status": ["open", "resolved"],"seller_cancel_reason": ["buyer_no_show", "buyer_gave_up"],"store_decision": ["approved", "rejected", "suspended", "reactivated"],"store_status": ["draft", "pending_approval", "approved", "rejected", "suspended"],"suspension_reason": ["confirmed_reports", "forbidden_products", "owner_request", "other"]
+            "academic_option_kind": ["course", "curricular_year", "shift", "class_group"],"affiliation": ["student", "teacher", "staff"],"agreement_status": ["buyer_proposed", "seller_counter", "agreed"],"completed_by": ["buyer", "auto"],"delivery_mode": ["classroom", "meeting_point", "arrange"],"feature_source": ["admin", "paid"],"moderation_action": ["hide", "show"],"moderation_status": ["visible", "hidden"],"notification_type": ["order_new", "order_accepted", "order_rejected", "order_cancelled", "location_proposed", "location_agreed", "order_ready", "order_delivered", "order_completed", "store_approved", "store_rejected", "review_received", "product_hidden", "product_shown", "store_suspended", "store_reactivated", "report_resolved"],"order_actor": ["buyer", "seller", "admin", "system"],"order_party": ["buyer", "seller", "admin"],"order_status": ["pending_seller", "accepted", "ready_for_handover", "delivered", "completed", "rejected", "cancelled"],"report_reason": ["expired", "forbidden_product", "misleading", "personal_contacts", "forbidden_products", "offensive", "scam", "not_received", "different_item", "quality", "seller_behaviour", "no_show", "personal_data", "off_topic", "other"],"report_resolution": ["hidden", "suspended", "warning", "no_action"],"report_status": ["open", "resolved"],"seller_cancel_reason": ["buyer_no_show", "buyer_gave_up"],"store_decision": ["approved", "rejected", "suspended", "reactivated"],"store_status": ["draft", "pending_approval", "approved", "rejected", "suspended"],"suspension_reason": ["confirmed_reports", "forbidden_products", "owner_request", "other"]
           }
         }
 } as const
