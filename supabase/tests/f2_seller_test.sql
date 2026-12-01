@@ -16,6 +16,8 @@ select plan(225);
 -- decisões, os destaques, as lojas, os produtos e as imagens que o seed
 -- criou (o rollback final repõe-nos). As FKs para stores são restrict.
 -- Os pedidos do seed (F3) vão antes dos produtos: um produto pedido não se apaga.
+delete from public.reports;
+delete from public.reviews;
 delete from public.notifications;
 delete from public.cart_items;
 delete from public.order_events;
