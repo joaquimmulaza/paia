@@ -1,9 +1,9 @@
 // Ecrã A03 e A03b · Produtos e avaliações (administração, modo denso). Dois separadores no
-// endereço (`?ver=avaliacoes`), filtros «Com denúncias» (por omissão), «Todos» e «Ocultos», e
+// endereço (`?ver=avaliacoes`), filtros «Com denúncias» (por omissão; o vazio leva a «Todos», A03c), «Todos» e «Ocultos», e
 // pesquisa nos produtos. Ocultar pede o motivo; mostrar confirma. As avaliações aparecem sem
 // quem as escreveu.
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { AuthErrorAlert, errorMessage } from '@/features/auth/AuthErrorAlert';
@@ -42,6 +42,13 @@ export function ModerationPage() {
   const [target, setTarget] = useState<Target | null>(null);
   const queryClient = useQueryClient();
   const searchId = useId();
+  const filterRef = useRef<HTMLSelectElement>(null);
+
+  // A03c: o vazio de «Com denúncias» leva a todos; o foco vai para o filtro, que mudou.
+  function showAll() {
+    setFilter('all');
+    filterRef.current?.focus();
+  }
 
   async function confirm(input: { reason?: string; note: string }) {
     if (!target) return;
@@ -88,6 +95,7 @@ export function ModerationPage() {
             Filtro
           </label>
           <select
+            ref={filterRef}
             id={`${searchId}-filter`}
             className={cn(controlClass, 'min-h-11 w-auto border py-2')}
             value={filter}
@@ -120,9 +128,9 @@ export function ModerationPage() {
           : 'As avaliações aparecem sem o nome de quem as escreveu. Ocultar pede um motivo para o registo.'}
       </p>
       {tab === 'products' ? (
-        <Products filter={filter} q={query} onAct={setTarget} />
+        <Products filter={filter} q={query} onAct={setTarget} onShowAll={showAll} />
       ) : (
-        <Reviews filter={filter} onAct={setTarget} />
+        <Reviews filter={filter} onAct={setTarget} onShowAll={showAll} />
       )}
       <HideDialog
         open={target !== null}
@@ -151,12 +159,16 @@ function ListState({
   retry,
   empty,
   emptyText,
+  emptyHint,
+  emptyAction,
 }: {
   pending: boolean;
   error: unknown;
   retry: () => void;
   empty: boolean;
   emptyText: string;
+  emptyHint?: string;
+  emptyAction?: { label: string; onClick: () => void };
 }) {
   if (pending)
     return (
@@ -173,7 +185,18 @@ function ListState({
         </Button>
       </div>
     );
-  if (empty) return <p className="m-0 p-4 font-display font-bold">{emptyText}</p>;
+  if (empty)
+    return (
+      <div className="flex flex-col items-start gap-2.5 p-4">
+        <p className="m-0 font-display font-bold">{emptyText}</p>
+        {emptyHint && <p className={cn(smallClass, 'm-0')}>{emptyHint}</p>}
+        {emptyAction && (
+          <Button variant="secondary" size="sm" onClick={emptyAction.onClick}>
+            {emptyAction.label}
+          </Button>
+        )}
+      </div>
+    );
   return null;
 }
 
@@ -181,10 +204,12 @@ function Products({
   filter,
   q,
   onAct,
+  onShowAll,
 }: {
   filter: ModerationFilter;
   q: string;
   onAct: (t: Target) => void;
+  onShowAll: () => void;
 }) {
   const list = useModerationProducts(filter, q);
   const items = list.data ?? [];
@@ -196,6 +221,11 @@ function Products({
         retry={() => void list.refetch()}
         empty={list.isSuccess && items.length === 0}
         emptyText={filter === 'reported' ? 'Não há produtos com denúncias.' : 'Não há produtos.'}
+        {...(filter === 'reported' && {
+          emptyHint:
+            'Também podes ver todos os produtos e ocultar o que não pode estar no catálogo.',
+          emptyAction: { label: 'Ver todos os produtos', onClick: onShowAll },
+        })}
       />
       {items.length > 0 && (
         <div className="relative overflow-x-auto">
@@ -258,7 +288,15 @@ function Products({
   );
 }
 
-function Reviews({ filter, onAct }: { filter: ModerationFilter; onAct: (t: Target) => void }) {
+function Reviews({
+  filter,
+  onAct,
+  onShowAll,
+}: {
+  filter: ModerationFilter;
+  onAct: (t: Target) => void;
+  onShowAll: () => void;
+}) {
   const list = useModerationReviews(filter);
   const now = useNow(60_000);
   const items = list.data ?? [];
@@ -272,6 +310,10 @@ function Reviews({ filter, onAct }: { filter: ModerationFilter; onAct: (t: Targe
         emptyText={
           filter === 'reported' ? 'Não há avaliações com denúncias.' : 'Não há avaliações.'
         }
+        {...(filter === 'reported' && {
+          emptyHint: 'Também podes ver todas as avaliações e ocultar as que não cumprem as regras.',
+          emptyAction: { label: 'Ver todas as avaliações', onClick: onShowAll },
+        })}
       />
       {items.length > 0 && (
         <div className="relative overflow-x-auto">

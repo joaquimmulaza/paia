@@ -152,9 +152,39 @@ describe('ModerationPage (A03, A03b)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(MESSAGES.generic);
   });
 
-  it('sem produtos com denúncias: o vazio', async () => {
+  it('sem produtos com denúncias: o vazio leva a todos os produtos (A03c)', async () => {
     api.listModerationProducts.mockResolvedValue([]);
+    const user = userEvent.setup();
     mount();
     expect(await screen.findByText('Não há produtos com denúncias.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Também podes ver todos os produtos e ocultar o que não pode estar no catálogo.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver todos os produtos' }));
+    const filter = screen.getByRole('combobox', { name: 'Filtro' });
+    expect(filter).toHaveValue('all');
+    expect(filter).toHaveFocus();
+    await waitFor(() => expect(api.listModerationProducts).toHaveBeenLastCalledWith('all', ''));
+    expect(await screen.findByText('Não há produtos.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver todos os produtos' })).toBeNull();
+  });
+
+  it('sem avaliações com denúncias: o vazio leva a todas as avaliações (A03c)', async () => {
+    api.listModerationReviews.mockResolvedValue([]);
+    const user = userEvent.setup();
+    mount('/admin/produtos?ver=avaliacoes');
+    expect(await screen.findByText('Não há avaliações com denúncias.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Também podes ver todas as avaliações e ocultar as que não cumprem as regras.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver todas as avaliações' }));
+    const filter = screen.getByRole('combobox', { name: 'Filtro' });
+    expect(filter).toHaveValue('all');
+    expect(filter).toHaveFocus();
+    await waitFor(() => expect(api.listModerationReviews).toHaveBeenLastCalledWith('all'));
   });
 });

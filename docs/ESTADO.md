@@ -6,7 +6,7 @@
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança. F4a (avaliações e denúncias) feito e em `main`; **F4b1 · Moderação em desenho**; F4b2 · Gestão e suporte por desenhar.
+- **Fase atual:** F4 · Confiança. F4a (avaliações e denúncias) e F4b1 (moderação) feitos, em `main` e no remoto; **F4b2 · Gestão e suporte por desenhar**. Depois, a última fase: F5 · PWA e piloto.
 - **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
 - **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** as 10 tarefas do plano, commits `f4a16fc..HEAD` (ver `docs/estado/historico.md`). Desenhos do Lote 7 e X04 aprovados pelo responsável em 2026-12-01, com as duas propostas (aviso neutro ao apagar um produto; legendas «Mau» e «Razoável»). `npm run verify` 10/10 na sessão: 1179 Vitest, 1119 pgTAP, 17 ponta a ponta.
 - **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
@@ -15,7 +15,9 @@
 - **F4b1:** spec aprovado pelo responsável (2026-12-01); plano `docs/superpowers/plans/2026-12-01-f4b1-moderacao.md` (10 tarefas), à espera de revisão do responsável. Execução nativa com revisão final.
 - **Feito no F4b1:** as 10 tarefas do plano (commits `c58bbf9..HEAD`, ver `docs/estado/historico.md`); Lote 8 e X05 aprovados pelo responsável. `npm run verify` 10/10: 1216 Vitest, 1222 pgTAP, 18 ponta a ponta.
 - **Revisão final do F4b1:** feita; corrigidos os achados importantes 1 e 3 e os menores 6 e 7 (ver `docs/estado/decisoes.md`); o achado 2 foi decidido pelo responsável: um produto moderado não se apaga, como os denunciados.
-- **Tarefa seguinte:** PR (com autorização) e, depois do merge e **com autorização**, aplicar no remoto as migrações do F4a e do F4b1, por ordem. Depois, o F4b2 · Gestão e suporte.
+- **F4a e F4b1 em `main` (PR #7 e #8) e no remoto** (2026-12-01, com autorização): ver `docs/estado/historico.md`.
+- **Tarefa seguinte:** F4b2 · Gestão e suporte, a começar pelo brainstorming.
+- **Atenção:** a Vercel publica `main` a cada merge; as migrações de uma fase têm de entrar no remoto (com autorização) logo a seguir ao merge, senão a produção chama funções que ainda não existem.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
@@ -35,7 +37,7 @@
 | F1 · Catálogo | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md` |
 | F2 · Vender | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md` |
 | F3 · Pedidos | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança | F4a em main (migração por aplicar no remoto); F4b1 em desenho; F4b2 por desenhar | `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` |
+| F4 · Confiança | F4a e F4b1 em main e no remoto; F4b2 por desenhar | `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` |
 | F5 · PWA e piloto | Por planear (ícones já feitos) | — |
 
 Os planos das fases feitas são histórico: não precisas de os ler para continuar.
