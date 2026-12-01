@@ -79,3 +79,12 @@
 - O estado «Loja não aprovada» e «— Sem ordem» em A07, e os microtextos novos de A07 (por exemplo «Escolhe uma loja da lista.», «A nota pode ter até 280 caracteres.», «Indica uma data e hora válidas.»).
 - O email real do responsável que está no `context.md`.
 - A revisão dos 39 ecrãs no canvas (estado «Em revisão» no `context.md`).
+
+### Do F4a, para o F4b ou mais tarde (revisão final de 2026-12-01: 0 Critical, 0 Important)
+
+- **Produto denunciado:** não se apaga nunca (FK `restrict`, decisão 9 do spec) e um vendedor pode deduzir que houve uma denúncia num produto que nunca teve pedidos. Resolver no F4b com a moderação: arquivar, ou `on delete set null` com uma cópia do nome do produto na denúncia.
+- `create_review` bloqueia a loja com `FOR UPDATE`; trocar por `FOR NO KEY UPDATE` (não bloqueia as FKs dos checkouts e produtos dessa loja).
+- O K05 reavalia o prazo a cada 30 s e pode esconder o formulário (perdendo o comentário) se os 30 dias passarem enquanto se escreve; avaliar o prazo uma vez ao abrir e deixar o `REVIEW_WINDOW_CLOSED` do servidor tratar o resto.
+- Textos: o nome acessível do «Denunciar» numa avaliação («Denunciar a avaliação de há 2 dias») e um contador ao vivo dos 500 caracteres na folha «Denunciar».
+- Seed: Doces da Ana, Salgados do Bloco, Gelados Fresquinhos e Acessórios do Kiko têm médias ilustrativas sem avaliações; recalcular as lojas no fim do seed ou pôr a zero (só local).
+- Do F3: o `SellerCancelSheet` passa `ref` ao `RadioGroup`, que não a reencaminha (React 18); o foco no motivo em falta não acontece.
