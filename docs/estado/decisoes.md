@@ -176,3 +176,4 @@
 - Ruling: o menu da administração tem Candidaturas, Lojas, Produtos, Denúncias (com o número de abertas) e Destaques; classes partilhadas em `admin-ui.ts`, rótulos em `moderation-labels.ts` — custo: nenhum.
 - Ruling: o V03c lê a última suspensão de `get_my_store_decisions` (com `suspension_reason`) — custo: nenhum.
 - Ruling: correções do F4a feitas no F4b1: `create_review` com `for no key update`; K05 avalia o prazo ao abrir; nome acessível «Denunciar a avaliação (há N dias)»; contador na folha «Denunciar»; foco no motivo em falta do `SellerCancelSheet` — custo: nenhum.
+- Ruling: `admin_resolve_report` liga à denúncia a última ação de moderação (`max(id)`) do alvo, e só se o alvo estava visível antes; ligar por `created_at = now()` apanharia ações anteriores da mesma transação — custo: se houver duas ações no mesmo alvo e na mesma chamada, só a última fica ligada.
