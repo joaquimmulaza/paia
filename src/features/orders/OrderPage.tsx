@@ -13,10 +13,11 @@ import { CatalogSkeleton } from '@/features/catalog/components/CatalogSkeleton';
 import { LoadError } from '@/features/catalog/components/LoadError';
 import { NotFoundState } from '@/features/catalog/components/NotFoundState';
 import { MESSAGES } from '@/lib/errors';
-import { formatDayTime, formatKz } from '@/lib/format';
+import { formatKz } from '@/lib/format';
 import { ReportButton } from '@/features/reports/ReportButton';
 import { buyerActions } from '@/features/reviews/order-actions';
-import { ratingText, reviewUntil } from '@/features/reviews/text';
+import { OrderReviewCard } from '@/features/reviews/OrderReviewCard';
+import { reviewUntil } from '@/features/reviews/text';
 import { RpcError } from '@/lib/rpc';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { useNow } from '@/lib/use-now';
@@ -48,7 +49,7 @@ import {
   orderKeys,
   useProposeLocation,
 } from './queries';
-import type { DeliveryProposal, OrderDetail, OrderReview, ProposalInput } from './types';
+import type { DeliveryProposal, OrderDetail, ProposalInput } from './types';
 
 const CHANGED = new Set(['INVALID_TRANSITION', 'STALE_PROPOSAL']);
 
@@ -388,14 +389,7 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
             >
               Confirmar que recebi
             </Button>
-            <ReportButton
-              audience="order_buyer"
-              kind="order"
-              id={order.id}
-              label="Tive um problema"
-              target={`Pedido #${order.code} · ${order.store.name}`}
-              variant="secondary"
-            />
+            <ProblemButton order={order} />
           </div>
           <p className="m-0 font-body text-small font-medium text-ink-muted">
             Depois de confirmares, podes avaliar a loja. Um pedido entregue já não pode ser
@@ -409,7 +403,14 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
           {actions.canReview && order.reviewDeadline && (
             <ReviewInvite order={order} deadline={order.reviewDeadline} />
           )}
-          {order.review && <MyReview review={order.review} now={now} />}
+          {order.review && (
+            <OrderReviewCard
+              title="A tua avaliação"
+              review={order.review}
+              now={now}
+              note="Aparece na página da loja, sem o teu nome."
+            />
+          )}
           {!actions.canReview && !actions.canReport && !order.review && (
             <p className="m-0 rounded-md border-2 border-ink bg-info-tint px-3.5 py-3 font-body text-[14px] leading-5 text-ink">
               Já não dá para avaliar nem denunciar este pedido: passaram mais de 30 dias.
@@ -499,35 +500,6 @@ function ReviewInvite({ order, deadline }: { order: OrderDetail; deadline: strin
         <Link to={`/pedidos/${order.code}/avaliar`}>Avaliar esta compra</Link>
       </Button>
       <p className="m-0 font-body text-small font-medium text-ink-muted">{reviewUntil(deadline)}</p>
-    </section>
-  );
-}
-
-/** C14: a avaliação já feita. Não se edita nem se apaga. */
-function MyReview({ review, now }: { review: OrderReview; now: Date }) {
-  const id = useId();
-  return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-2 rounded-lg border-2 border-ink bg-surface p-4 text-ink"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={id} className={kicker}>
-          A tua avaliação
-        </h2>
-        <span className="font-body text-small font-medium text-ink-muted">
-          {formatDayTime(review.createdAt, now)}
-        </span>
-      </div>
-      <strong className="font-display text-body font-bold">{ratingText(review.rating)}</strong>
-      {review.comment && (
-        <p className="m-0 font-body text-body wrap-break-word whitespace-pre-line">
-          {review.comment}
-        </p>
-      )}
-      <p className="m-0 font-body text-small font-medium text-ink-muted">
-        Aparece na página da loja, sem o teu nome.
-      </p>
     </section>
   );
 }
