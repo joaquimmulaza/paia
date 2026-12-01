@@ -19,7 +19,8 @@
 - **F4b2:** desenho aprovado (`docs/superpowers/specs/2026-12-01-f4b2-gestao-suporte-design.md`); plano em `docs/superpowers/plans/2026-12-01-f4b2-gestao-suporte.md` (9 tarefas, execução nativa com revisão final).
 - **Feito no F4b2:** as 9 tarefas do plano (ver `docs/estado/historico.md`); Lote 9 e X06 aprovados.
 - **Revisão final do F4b2:** feita (0 Critical, 0 Important); corrigidos 3 Minor que uma pessoa encontrava; 6 adiados em `docs/estado/pendentes.md`.
-- **Tarefa seguinte:** PR (com autorização) e, logo a seguir ao merge e **com autorização**, aplicar no remoto `20261203000000_f4b2_tipos` e `20261203000100_f4b2_gestao_suporte`, por ordem. Depois, o F5 · PWA e piloto.
+- **F4b2 no remoto** (2026-12-01, com autorização): as duas migrações aplicadas e comparadas com o local; PR #10 aberto.
+- **Tarefa seguinte:** merge do PR #10 (do responsável); depois o F5 · PWA e piloto, a começar pelo brainstorming.
 - **Atenção:** a Vercel publica `main` a cada merge; as migrações de uma fase têm de entrar no remoto (com autorização) logo a seguir ao merge, senão a produção chama funções que ainda não existem.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.

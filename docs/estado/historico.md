@@ -187,3 +187,5 @@ Testes estabilizados: os `findBy`/`waitFor` do Testing Library esperam até 10 s
 | 7. A06 · Pedidos e cancelar | `96ac16f` |
 | 8. A06c · Utilizadores e contactos | `e7edf40` |
 | 9. Ponta a ponta (`e2e/support.spec.ts`), README e verificação | commit desta tarefa |
+
+- **F4b2 no remoto (2026-12-01, com autorização do responsável, antes do merge do PR #10):** aplicadas `20261203000000_f4b2_tipos` e `20261203000100_f4b2_gestao_suporte` com o MCP do Supabase, uma de cada vez, e as versões alinhadas no histórico. São aditivas e compatíveis com o código anterior (a coluna nova de `list_my_notifications` é ignorada pelo cliente antigo). Depois, iguais ao local: as 130 funções de `public` e `private` (md5 uma a uma), os grants a `anon`/`authenticated` em funções e tabelas, as constraints, as colunas e os enums; `admin_access_log` com RLS.
