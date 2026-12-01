@@ -200,3 +200,179 @@ begin
 end;
 $$;
 revoke execute on function private.prevent_delete_ordered_product() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Avaliações por RPC (Task 3).
+--    * create_review: só o comprador do pedido (NOT_FOUND uniforme para os
+--      outros), só concluído (NOT_ALLOWED), até 30 dias depois da conclusão
+--      (REVIEW_WINDOW_CLOSED), uma vez (ALREADY_REVIEWED, também na corrida,
+--      pelo unique de order_id). A loja pode estar suspensa. Bloqueia o
+--      pedido e depois a loja (sempre por esta ordem) e recalcula a média e
+--      o número com count/avg das visíveis, nunca por incremento. Avisa o
+--      dono com review_received.
+--    * list_store_reviews: pública; só lojas aprovadas (NOT_FOUND); só as
+--      visíveis com comentário; nunca devolve quem avaliou; is_mine só é
+--      verdadeiro para o autor (esconde o «Denunciar» na sua).
+--    * order_json passa a levar review, review_deadline e report_deadline
+--      (corpo do F3 mais os três campos).
+-- ---------------------------------------------------------------------------
+create function private.recalc_store_rating(p_store_id uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  update public.stores s
+     set rating_count = r.n, rating_avg = r.avg
+    from (select count(*)::integer as n, round(avg(rating), 1) as avg
+            from public.reviews
+           where store_id = p_store_id and moderation_status = 'visible') r
+   where s.id = p_store_id;
+$$;
+revoke execute on function private.recalc_store_rating(uuid) from public, anon, authenticated;
+
+create function public.create_review(p_order_id uuid, p_rating integer, p_comment text default null)
+returns table (id uuid, rating smallint, comment text, created_at timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_order public.orders;
+  v_owner uuid;
+  v_review public.reviews;
+begin
+  select * into v_order from public.orders o where o.id = p_order_id and o.buyer_id = v_uid for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if v_order.status <> 'completed' then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if v_order.completed_at <= now() - interval '30 days' then
+    raise exception using errcode = 'P0001', message = 'REVIEW_WINDOW_CLOSED';
+  end if;
+  if exists (select 1 from public.reviews r where r.order_id = p_order_id) then
+    raise exception using errcode = 'P0001', message = 'ALREADY_REVIEWED';
+  end if;
+  if p_rating is null or p_rating not between 1 and 5 then
+    raise exception using errcode = 'P0001', message = 'INVALID_RATING';
+  end if;
+  if char_length(private.normalize_multiline(p_comment)) > 500 then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+
+  select s.owner_id into v_owner from public.stores s where s.id = v_order.store_id for update;
+  begin
+    insert into public.reviews (order_id, store_id, buyer_id, rating, comment)
+    values (p_order_id, v_order.store_id, v_uid, p_rating, p_comment)
+    returning * into v_review;
+  exception
+    when unique_violation then
+      raise exception using errcode = 'P0001', message = 'ALREADY_REVIEWED';
+    when check_violation then
+      raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end;
+  perform private.recalc_store_rating(v_order.store_id);
+  perform private.notify(v_owner, 'review_received', p_order_id, null);
+  return query select v_review.id, v_review.rating, v_review.comment, v_review.created_at;
+end;
+$$;
+revoke execute on function public.create_review(uuid, integer, text) from public, anon, authenticated;
+grant execute on function public.create_review(uuid, integer, text) to authenticated;
+
+create function public.list_store_reviews(
+  p_slug text, p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (id uuid, rating smallint, comment text, created_at timestamptz, is_mine boolean)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := (select auth.uid());
+  v_store uuid;
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+begin
+  if (p_cursor_at is null) <> (p_cursor_id is null) then
+    raise exception using errcode = 'P0001', message = 'INVALID_CURSOR';
+  end if;
+  select s.id into v_store from public.stores s where s.slug = p_slug and s.status = 'approved';
+  if v_store is null then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  return query
+    select r.id, r.rating, r.comment, r.created_at, coalesce(r.buyer_id = v_uid, false)
+      from public.reviews r
+     where r.store_id = v_store and r.moderation_status = 'visible' and r.comment is not null
+       and (p_cursor_at is null or (r.created_at, r.id) < (p_cursor_at, p_cursor_id))
+     order by r.created_at desc, r.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.list_store_reviews(text, timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_store_reviews(text, timestamptz, uuid, integer) to anon, authenticated;
+
+-- O pedido (comprador e vendedor) passa a levar a avaliação e os prazos:
+-- review_deadline (30 dias depois da conclusão) e report_deadline (30 dias
+-- depois da conclusão ou do cancelamento; nulo em curso).
+create or replace function private.order_json(p_order_id uuid, p_for_buyer boolean)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', o.id,
+    'code', o.code::text,
+    'status', o.status,
+    'agreement_status', d.agreement_status,
+    'store', jsonb_build_object('name', s.name, 'slug', s.slug),
+    'buyer_display_name', o.buyer_display_name,
+    'total_kz', o.total_kz,
+    'created_at', o.created_at,
+    'accepted_at', o.accepted_at,
+    'ready_at', o.ready_at,
+    'delivered_at', o.delivered_at,
+    'completed_at', o.completed_at,
+    'cancelled_at', o.cancelled_at,
+    'completed_by', o.completed_by,
+    'cancelled_by', o.cancelled_by,
+    'cancel_reason_code', o.cancel_reason_code,
+    'cancel_reason_text', o.cancel_reason_text,
+    'rejected_reason', o.rejected_reason,
+    'last_proposal_id', (select max(p.id) from public.delivery_proposals p where p.order_id = o.id),
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'product_id', i.product_id, 'product_name', i.product_name,
+               'unit_price_kz', i.unit_price_kz, 'quantity', i.quantity) order by i.product_name, i.id)
+        from public.order_items i where i.order_id = o.id), '[]'::jsonb),
+    'delivery', jsonb_build_object(
+      'mode', d.mode, 'building', d.building, 'room', d.room, 'meeting_point', d.meeting_point,
+      'preferred_at', d.preferred_at, 'notes', d.notes, 'agreed_at', d.agreed_at),
+    'proposals', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', p.id, 'by_role', p.by_role, 'mode', p.mode, 'building', p.building, 'room', p.room,
+               'meeting_point', p.meeting_point, 'time_at', p.time_at, 'message', p.message,
+               'created_at', p.created_at) order by p.id)
+        from public.delivery_proposals p where p.order_id = o.id), '[]'::jsonb),
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object('type', e.type, 'actor_role', e.actor_role, 'created_at', e.created_at)
+                       order by e.created_at, e.id)
+        from public.order_events e where e.order_id = o.id), '[]'::jsonb),
+    'review', (
+      select jsonb_build_object('rating', r.rating, 'comment', r.comment, 'created_at', r.created_at)
+        from public.reviews r where r.order_id = o.id),
+    'review_deadline', o.completed_at + interval '30 days',
+    'report_deadline', coalesce(o.completed_at, o.cancelled_at) + interval '30 days'
+  ) || case when p_for_buyer then jsonb_build_object('checkout_group_id', o.checkout_group_id) else '{}'::jsonb end
+    from public.orders o
+    join public.stores s on s.id = o.store_id
+    join public.order_delivery_details d on d.order_id = o.id
+   where o.id = p_order_id;
+$$;
+revoke execute on function private.order_json(uuid, boolean) from public, anon, authenticated;

@@ -307,5 +307,161 @@ select throws_ok($$ select * from public.reviews $$, '42501', null, '(a) anon n�
 select throws_ok($$ select * from public.reports $$, '42501', null, '(a) anon não lê reports');
 reset role;
 
+-- ===========================================================================
+-- (b) Avaliações por RPC (Task 3). Loja 02 («Bolos do Bruno»).
+--   c4 concluído (Carla), c5 concluído (Dina), c6 concluído há 30 dias e 1
+--   minuto (Carla), c7 concluído há 29 dias e 23 horas (Carla), c8 entregue
+--   (Carla), c9 concluído na loja suspensa 05 (Carla), c10 aceite (Carla),
+--   c11 cancelado há 1 hora (Carla).
+-- ===========================================================================
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'completed');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000004',
+                        '4b000000-0000-0000-0000-000000000002', 'completed');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000006', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'completed', interval '30 days 1 minute');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000007', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'completed', interval '29 days 23 hours');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000008', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'delivered');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000009', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000005', 'completed');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000010', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'accepted');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000011', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'cancelled');
+
+set local role anon;
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000004', 4, null) $$,
+  '42501', null, '(b) anon não executa create_review');
+reset role;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select is((select rating::integer from public.create_review('4c000000-0000-0000-0000-000000000004', 4, E'  Bom\n bolo ')),
+  4, '(b) o comprador avalia o pedido concluído');
+reset role;
+select is((select comment from public.reviews where order_id = '4c000000-0000-0000-0000-000000000004'), E'Bom\nbolo',
+  '(b) comentário normalizado');
+select is((select (rating_avg, rating_count)::text from public.stores where id = '4b000000-0000-0000-0000-000000000002'),
+  '(4.0,1)', '(b) média recalculada (1 avaliação)');
+select is((select count(*)::integer from public.notifications
+            where user_id = '40000000-0000-0000-0000-000000000002' and type = 'review_received'
+              and order_id = '4c000000-0000-0000-0000-000000000004'),
+  1, '(b) o dono da loja recebe review_received com o pedido');
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000004');
+set local role authenticated;
+select lives_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000005', 5, '   ') $$,
+  '(b) avaliação sem comentário (só espaços)');
+reset role;
+select is((select comment from public.reviews where order_id = '4c000000-0000-0000-0000-000000000005'), null,
+  '(b) comentário só com espaços fica nulo');
+select is((select (rating_avg, rating_count)::text from public.stores where id = '4b000000-0000-0000-0000-000000000002'),
+  '(4.5,2)', '(b) média com a avaliação sem comentário');
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000004', 5, null) $$,
+  'P0001', 'ALREADY_REVIEWED', '(b) segunda avaliação do mesmo pedido');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000005', 5, null) $$,
+  'P0001', 'NOT_FOUND', '(b) pedido de outra pessoa');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-0000000000ff', 5, null) $$,
+  'P0001', 'NOT_FOUND', '(b) pedido inexistente');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000008', 5, null) $$,
+  'P0001', 'NOT_ALLOWED', '(b) pedido entregue mas não concluído');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000006', 5, null) $$,
+  'P0001', 'REVIEW_WINDOW_CLOSED', '(b) concluído há mais de 30 dias');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', 0, null) $$,
+  'P0001', 'INVALID_RATING', '(b) nota 0');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', 6, null) $$,
+  'P0001', 'INVALID_RATING', '(b) nota 6');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', null, null) $$,
+  'P0001', 'INVALID_RATING', '(b) nota nula');
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', 3, repeat('a', 501)) $$,
+  'P0001', 'INVALID_TEXT', '(b) comentário com 501 caracteres');
+select lives_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', 2, 'Demorou') $$,
+  '(b) concluído há 29 dias e 23 horas ainda avalia');
+select lives_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000009', 3, 'Loja parada') $$,
+  '(b) avalia um pedido de uma loja suspensa');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '', true);
+select throws_ok($$ select * from public.create_review('4c000000-0000-0000-0000-000000000007', 3, null) $$,
+  'P0001', 'NOT_AUTHENTICATED', '(b) sem sessão');
+reset role;
+
+-- Lista pública: só visíveis com comentário, da mais recente; sem dados de
+-- quem avaliou; is_mine só para o autor.
+update public.reviews set created_at = now() - interval '1 day' where order_id = '4c000000-0000-0000-0000-000000000004';
+set local role anon;
+select is((select array_agg(comment order by created_at desc) from public.list_store_reviews('bolos-do-bruno')),
+  array['Demorou', E'Bom\nbolo'], '(b) anon lê as avaliações com comentário, da mais recente');
+select is((select bool_or(is_mine) from public.list_store_reviews('bolos-do-bruno')), false,
+  '(b) anon nunca vê is_mine');
+select throws_ok($$ select * from public.list_store_reviews('loja-parada') $$,
+  'P0001', 'NOT_FOUND', '(b) loja suspensa não lista avaliações');
+select throws_ok($$ select * from public.list_store_reviews('nao-existe') $$,
+  'P0001', 'NOT_FOUND', '(b) loja inexistente');
+select throws_ok($$ select * from public.list_store_reviews('bolos-do-bruno', now(), null) $$,
+  'P0001', 'INVALID_CURSOR', '(b) cursor incompleto');
+select is((select count(*)::integer from public.list_store_reviews('bolos-do-bruno', null, null, 1)), 1,
+  '(b) limite 1');
+select is((select count(*)::integer from public.list_store_reviews('bolos-do-bruno', null, null, 0)), 1,
+  '(b) limite 0 vira 1');
+reset role;
+select is((select count(*)::integer from public.list_store_reviews(
+             'bolos-do-bruno',
+             (select created_at from public.reviews where order_id = '4c000000-0000-0000-0000-000000000007'),
+             (select id from public.reviews where order_id = '4c000000-0000-0000-0000-000000000007'))),
+  1, '(b) a página seguinte começa depois do cursor (como postgres)');
+select columns_are('public', 'reviews', array[
+  'id', 'order_id', 'store_id', 'buyer_id', 'rating', 'comment', 'moderation_status', 'moderation_reason', 'created_at'],
+  '(b) colunas de reviews');
+select is((select array_agg(p.parameter_name::text order by p.ordinal_position)
+             from information_schema.parameters p
+             join information_schema.routines r on r.specific_name = p.specific_name
+            where r.routine_schema = 'public' and r.routine_name = 'list_store_reviews' and p.parameter_mode = 'OUT'),
+  array['id', 'rating', 'comment', 'created_at', 'is_mine'], '(b) a lista não devolve quem avaliou');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select is((select array_agg(is_mine order by created_at desc) from public.list_store_reviews('bolos-do-bruno')),
+  array[true, true], '(b) is_mine para o autor');
+reset role;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000004');
+set local role authenticated;
+select is((select bool_or(is_mine) from public.list_store_reviews('bolos-do-bruno')), false,
+  '(b) is_mine falso para outra pessoa');
+reset role;
+
+-- O pedido leva a avaliação e os prazos (os códigos lidos como postgres).
+create temp table t_codes as
+  select id, code::text as code, completed_at + interval '30 days' as review_dl,
+         coalesce(completed_at, cancelled_at) + interval '30 days' as report_dl
+    from public.orders;
+grant select on t_codes to authenticated;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select is((public.get_my_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000004'))
+            -> 'review' ->> 'rating'), '4', '(b) o comprador vê a avaliação no pedido');
+select ok((public.get_my_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000004'))
+            ->> 'review_deadline')::timestamptz
+          = (select review_dl from t_codes where id = '4c000000-0000-0000-0000-000000000004'),
+  '(b) review_deadline = completed_at + 30 dias');
+select is((public.get_my_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000008'))
+            -> 'review'), 'null'::jsonb, '(b) sem avaliação: review nulo');
+select is((public.get_my_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000010'))
+            ->> 'report_deadline'), null, '(b) pedido em curso: report_deadline nulo');
+select ok((public.get_my_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000011'))
+            ->> 'report_deadline')::timestamptz
+          = (select report_dl from t_codes where id = '4c000000-0000-0000-0000-000000000011'),
+  '(b) cancelado: report_deadline = cancelled_at + 30 dias');
+reset role;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select is((public.get_store_order((select code from t_codes where id = '4c000000-0000-0000-0000-000000000004'))
+            -> 'review' ->> 'comment'), E'Bom\nbolo', '(b) o vendedor vê a avaliação no pedido');
+reset role;
+
 select * from finish();
 rollback;

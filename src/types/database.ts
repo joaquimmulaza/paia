@@ -610,6 +610,11 @@ isOneToOne: true
 "create_checkout":
 { Args: { "p_deliveries": Json,"p_request_id": string }; Returns: string
                            },
+"create_review":
+{ Args: { "p_comment"?: string,"p_order_id": string,"p_rating": number }; Returns: {
+              "comment": string,"created_at": string,"id": string,"rating": number
+            }[]
+                           },
 "get_my_cart":
 { Args: Record<PropertyKey, never>; Returns: {
               "added_at": string,"available": boolean,"main_image_path": string,"product_id": string,"product_name": string,"quantity": number,"stock": number,"store_id": string,"store_name": string,"store_slug": string,"unit_price_kz": number
@@ -672,6 +677,11 @@ isOneToOne: true
 "list_store_orders":
 { Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_filter": string,"p_limit"?: number }; Returns: {
               "agreement_status": Database["public"]['Enums']["agreement_status"],"buyer_display_name": string,"code": string,"created_at": string,"first_item_name": string,"first_item_quantity": number,"id": string,"item_count": number,"mode": Database["public"]['Enums']["delivery_mode"],"preferred_at": string,"status": Database["public"]['Enums']["order_status"],"total_kz": number
+            }[]
+                           },
+"list_store_reviews":
+{ Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_limit"?: number,"p_slug": string }; Returns: {
+              "comment": string,"created_at": string,"id": string,"is_mine": boolean,"rating": number
             }[]
                            },
 "list_stores":
