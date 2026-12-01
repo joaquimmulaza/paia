@@ -181,3 +181,4 @@
 - Ruling (revisão final do F4b1): ao resolver por suspensão, as denúncias fecham primeiro com a nota interna e só depois a loja é suspensa (a suspensão fecha as restantes sem nota) — custo: nenhum.
 - Ruling (revisão final do F4b1): ocultar o que já está oculto é idempotente e não pede motivo; no A04, «Ocultar» num alvo já oculto mostra «Já está oculto. Resolver só fecha as denúncias.» e não pede o motivo — custo: nenhum.
 - Ruling (revisão final do F4b1): `admin_moderate_product` e `admin_moderate_review` verificam se quem chama é administrador antes de validar os textos — custo: nenhum.
+- Ruling (responsável, 2026-12-01): um produto com ações de moderação, tal como com pedidos ou denúncias, não se apaga; o trigger `prevent_delete_ordered_product` devolve `PRODUCT_HAS_ORDERS` («Este produto já não se pode apagar. Oculta-o.») e o histórico fica — custo: o vendedor só pode despublicar esses produtos.

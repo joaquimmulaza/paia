@@ -14,7 +14,7 @@
 - **F4b em duas partes** (decisão do responsável, 2026-12-01): F4b1 · Moderação (A02, A03, A04) e F4b2 · Gestão e suporte (A05, A06, cancelar pedidos, dados pessoais com motivo).
 - **F4b1:** spec aprovado pelo responsável (2026-12-01); plano `docs/superpowers/plans/2026-12-01-f4b1-moderacao.md` (10 tarefas), à espera de revisão do responsável. Execução nativa com revisão final.
 - **Feito no F4b1:** as 10 tarefas do plano (commits `c58bbf9..HEAD`, ver `docs/estado/historico.md`); Lote 8 e X05 aprovados pelo responsável. `npm run verify` 10/10: 1216 Vitest, 1222 pgTAP, 18 ponta a ponta.
-- **Revisão final do F4b1:** feita; corrigidos os achados importantes 1 e 3 e os menores 6 e 7 (ver `docs/estado/decisoes.md`); o achado 2 (apagar produtos com denúncias ou moderação) espera decisão do responsável (`docs/estado/pendentes.md`).
+- **Revisão final do F4b1:** feita; corrigidos os achados importantes 1 e 3 e os menores 6 e 7 (ver `docs/estado/decisoes.md`); o achado 2 foi decidido pelo responsável: um produto moderado não se apaga, como os denunciados.
 - **Tarefa seguinte:** PR (com autorização) e, depois do merge e **com autorização**, aplicar no remoto as migrações do F4a e do F4b1, por ordem. Depois, o F4b2 · Gestão e suporte.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.

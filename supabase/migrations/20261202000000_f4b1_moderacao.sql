@@ -865,3 +865,25 @@ as $$
 $$;
 revoke execute on function public.get_my_store_decisions() from public, anon, authenticated;
 grant execute on function public.get_my_store_decisions() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 7. Revisão final: um produto com ações de moderação também não se apaga.
+--    O mesmo código do F3/F4a (PRODUCT_HAS_ORDERS, «Oculta-o.»), em vez do
+--    23503 da chave estrangeira, que o vendedor via como «Algo correu mal».
+-- ---------------------------------------------------------------------------
+create or replace function private.prevent_delete_ordered_product()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from public.order_items i where i.product_id = old.id)
+     or exists (select 1 from public.reports r where r.product_id = old.id)
+     or exists (select 1 from public.moderation_actions m where m.product_id = old.id) then
+    raise exception using errcode = 'P0001', message = 'PRODUCT_HAS_ORDERS', detail = old.id::text;
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function private.prevent_delete_ordered_product() from public, anon, authenticated;

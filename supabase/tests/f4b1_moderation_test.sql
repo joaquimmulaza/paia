@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(111);
+select plan(112);
 
 -- Os testes não dependem do seed (o rollback final repõe-no).
 delete from public.reports;
@@ -531,6 +531,14 @@ select lives_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000
 select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000018', 'hidden'), 1,
   '(d) resolver como oculto um produto já oculto só fecha');
 reset role;
+
+-- Um produto com ações de moderação não se apaga (o mesmo erro dos produtos com pedidos ou denúncias).
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select public.admin_moderate_product('4a000000-0000-0000-0000-000000000002', 'visible');
+reset role;
+select throws_ok($$ delete from public.products where id = '4a000000-0000-0000-0000-000000000002' $$,
+  'P0001', 'PRODUCT_HAS_ORDERS', '(d) produto moderado não se apaga');
 
 select * from finish();
 rollback;
