@@ -78,10 +78,13 @@ create trigger normalize_moderation_text
 --    denúncia (o resolution existente é a nota interna).
 -- ---------------------------------------------------------------------------
 alter table public.store_decisions add column suspension_reason public.suspension_reason null;
+-- Linhas antigas (se alguma foi feita fora da aplicação) ganham um código antes dos CHECKs.
+update public.store_decisions set suspension_reason = 'other' where decision = 'suspended';
 alter table public.store_decisions add constraint store_decisions_suspension_reason_consistent
   check ((decision = 'suspended') = (suspension_reason is not null));
 
 alter table public.reports add column resolution_code public.report_resolution null;
+update public.reports set resolution_code = 'no_action' where status = 'resolved';
 alter table public.reports drop constraint reports_resolution_recorded;
 alter table public.reports add constraint reports_resolution_recorded check (
   (status = 'resolved') = (resolved_at is not null)
