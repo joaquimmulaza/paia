@@ -451,3 +451,409 @@ revoke execute on function public.admin_set_store_suspension(uuid, boolean, publ
   from public, anon, authenticated;
 grant execute on function public.admin_set_store_suspension(uuid, boolean, public.suspension_reason, text, public.store_status)
   to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 6. Fila e decisão das denúncias e leituras da administração (Task 4). Só
+--    administradores. Nenhuma devolve reporter_id nem buyer_id: uma pessoa
+--    denunciada aparece pelo nome curto do pedido («Marta S.»).
+-- ---------------------------------------------------------------------------
+
+-- «Ana de Sousa» → «Ana D.» (a regra do buyer_display_name do F3).
+create function private.short_name(p_full_name text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select v[1] || case when cardinality(v) > 1 then ' ' || upper(left(v[2], 1)) || '.' else '' end
+    from (select regexp_split_to_array(btrim(p_full_name), '\s+') as v) x;
+$$;
+revoke execute on function private.short_name(text) from public, anon, authenticated;
+
+-- O tipo de alvo de uma denúncia.
+create function private.report_target_kind(r public.reports)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when r.product_id is not null then 'product'
+    when r.review_id is not null then 'review'
+    when r.reported_user_id is not null then 'user'
+    when r.order_id is not null then 'order_store'
+    else 'store'
+  end;
+$$;
+revoke execute on function private.report_target_kind(public.reports) from public, anon, authenticated;
+
+-- As denúncias abertas do mesmo alvo que r (r incluída).
+create function private.same_target_open(r public.reports)
+returns setof public.reports
+language sql
+stable
+set search_path = ''
+as $$
+  select o.* from public.reports o
+   where o.status = 'open'
+     and case private.report_target_kind(r)
+       when 'product' then o.product_id = r.product_id
+       when 'review' then o.review_id = r.review_id
+       when 'user' then o.reported_user_id = r.reported_user_id and o.order_id = r.order_id
+       when 'order_store' then o.store_id = r.store_id and o.order_id = r.order_id
+       else o.store_id = r.store_id and o.order_id is null
+     end;
+$$;
+revoke execute on function private.same_target_open(public.reports) from public, anon, authenticated;
+
+-- A linha de uma denúncia para a lista e o detalhe.
+create function private.report_label(r public.reports)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case private.report_target_kind(r)
+    when 'product' then (select p.name from public.products p where p.id = r.product_id)
+    when 'review' then (select 'Avaliação de ' || v.rating || ' de 5' from public.reviews v where v.id = r.review_id)
+    when 'user' then (select o.buyer_display_name from public.orders o where o.id = r.order_id)
+    else (select s.name from public.stores s where s.id = r.store_id)
+  end;
+$$;
+revoke execute on function private.report_label(public.reports) from public, anon, authenticated;
+
+create function private.report_store_id(r public.reports)
+returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(
+    r.store_id,
+    (select p.store_id from public.products p where p.id = r.product_id),
+    (select v.store_id from public.reviews v where v.id = r.review_id),
+    (select o.store_id from public.orders o where o.id = r.order_id));
+$$;
+revoke execute on function private.report_store_id(public.reports) from public, anon, authenticated;
+
+create function private.require_admin()
+returns uuid
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if not (select private.is_admin()) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  return (select auth.uid());
+end;
+$$;
+revoke execute on function private.require_admin() from public, anon, authenticated;
+
+create function public.admin_count_open_reports()
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_admin();
+  return (select count(*)::integer from public.reports where status = 'open');
+end;
+$$;
+revoke execute on function public.admin_count_open_reports() from public, anon, authenticated;
+grant execute on function public.admin_count_open_reports() to authenticated;
+
+create function public.admin_list_reports(
+  p_status public.report_status, p_cursor_at timestamptz default null, p_cursor_id uuid default null,
+  p_limit integer default 20)
+returns table (
+  id uuid, target_kind text, target_label text, store_name text, order_code text,
+  reason public.report_reason, created_at timestamptz, resolution_code public.report_resolution,
+  resolved_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+  v_open boolean := p_status = 'open';
+begin
+  perform private.require_admin();
+  if p_status is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  if (p_cursor_at is null) <> (p_cursor_id is null) then
+    raise exception using errcode = 'P0001', message = 'INVALID_CURSOR';
+  end if;
+  return query
+    select r.id, private.report_target_kind(r), private.report_label(r),
+           (select s.name from public.stores s where s.id = private.report_store_id(r)),
+           (select o.code::text from public.orders o where o.id = r.order_id),
+           r.reason, r.created_at, r.resolution_code, r.resolved_at
+      from public.reports r
+     where r.status = p_status
+       and (p_cursor_at is null
+            or (v_open and (r.created_at, r.id) > (p_cursor_at, p_cursor_id))
+            or (not v_open and (r.created_at, r.id) < (p_cursor_at, p_cursor_id)))
+     order by case when v_open then r.created_at end asc, case when v_open then r.id end asc,
+              r.created_at desc, r.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.admin_list_reports(public.report_status, timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.admin_list_reports(public.report_status, timestamptz, uuid, integer) to authenticated;
+
+create function public.admin_get_report(p_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  r public.reports;
+  v_kind text;
+  v_context integer := 0;
+begin
+  perform private.require_admin();
+  select * into r from public.reports where id = p_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  v_kind := private.report_target_kind(r);
+  if v_kind = 'user' then
+    select count(*) into v_context from public.reports o
+     where o.status = 'open' and o.reported_user_id = r.reported_user_id and o.order_id <> r.order_id;
+  elsif v_kind in ('store', 'order_store') then
+    select count(*) into v_context from public.reports o
+     where o.status = 'open' and o.store_id = r.store_id and o.id <> r.id
+       and o.order_id is distinct from r.order_id;
+  end if;
+  return jsonb_build_object(
+    'id', r.id,
+    'target_kind', v_kind,
+    'target_label', private.report_label(r),
+    'product_id', r.product_id,
+    'review_id', r.review_id,
+    'store', (select jsonb_build_object('id', s.id, 'name', s.name, 'slug', s.slug, 'status', s.status)
+                from public.stores s where s.id = private.report_store_id(r)),
+    'product_status', (select p.moderation_status from public.products p where p.id = r.product_id),
+    'review', (select jsonb_build_object('rating', v.rating, 'comment', v.comment, 'status', v.moderation_status)
+                 from public.reviews v where v.id = r.review_id),
+    'order', (select jsonb_build_object('code', o.code::text, 'status', o.status)
+                from public.orders o where o.id = r.order_id),
+    'reason', r.reason,
+    'description', r.description,
+    'created_at', r.created_at,
+    'status', r.status,
+    'resolution_code', r.resolution_code,
+    'internal_note', r.resolution,
+    'resolved_at', r.resolved_at,
+    'resolved_by_name', (select private.short_name(pr.full_name) from public.profiles pr where pr.id = r.resolved_by),
+    'others_open', (select count(*) - 1 from private.same_target_open(r) x) + case when r.status = 'open' then 0 else 1 end,
+    'context_open', v_context);
+end;
+$$;
+revoke execute on function public.admin_get_report(uuid) from public, anon, authenticated;
+grant execute on function public.admin_get_report(uuid) to authenticated;
+
+create function public.admin_resolve_report(
+  p_id uuid, p_resolution public.report_resolution, p_owner_reason text default null,
+  p_suspension_reason public.suspension_reason default null, p_internal_note text default null)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_admin();
+  r public.reports;
+  v_kind text;
+  v_note text := nullif(private.normalize_multiline(p_internal_note), '');
+  v_count integer;
+  v_before public.moderation_status;
+begin
+  select * into r from public.reports where id = p_id for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if r.status <> 'open' then
+    raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED';
+  end if;
+  v_kind := private.report_target_kind(r);
+  if p_resolution is null or not (p_resolution = 'no_action'
+     or (p_resolution = 'hidden' and v_kind in ('product', 'review'))
+     or (p_resolution = 'suspended' and v_kind in ('store', 'order_store'))
+     or (p_resolution = 'warning' and v_kind = 'user')) then
+    raise exception using errcode = 'P0001', message = 'INVALID_RESOLUTION';
+  end if;
+  if p_resolution = 'no_action' and v_note is null then
+    raise exception using errcode = 'P0001', message = 'NOTE_REQUIRED';
+  end if;
+
+  if p_resolution = 'suspended' then
+    select count(*) into v_count from public.reports o where o.status = 'open' and o.store_id = r.store_id;
+  else
+    select count(*) into v_count from private.same_target_open(r) x;
+  end if;
+
+  if p_resolution = 'hidden' and v_kind = 'product' then
+    select p.moderation_status into v_before from public.products p where p.id = r.product_id;
+    perform public.admin_moderate_product(r.product_id, 'hidden', p_owner_reason, v_note);
+    if v_before = 'visible' then
+      update public.moderation_actions m set report_id = p_id
+       where m.id = (select max(x.id) from public.moderation_actions x where x.product_id = r.product_id);
+    end if;
+    perform private.close_open_reports(v_uid, r.product_id, null, null, null, null, false, 'hidden', v_note);
+  elsif p_resolution = 'hidden' then
+    select v.moderation_status into v_before from public.reviews v where v.id = r.review_id;
+    perform public.admin_moderate_review(r.review_id, 'hidden', p_owner_reason, v_note);
+    if v_before = 'visible' then
+      update public.moderation_actions m set report_id = p_id
+       where m.id = (select max(x.id) from public.moderation_actions x where x.review_id = r.review_id);
+    end if;
+    perform private.close_open_reports(v_uid, null, null, r.review_id, null, null, false, 'hidden', v_note);
+  elsif p_resolution = 'suspended' then
+    perform public.admin_set_store_suspension(r.store_id, true, p_suspension_reason, p_owner_reason, null);
+    perform private.close_open_reports(v_uid, null, r.store_id, null, null, null, true, 'suspended', v_note);
+  else
+    perform private.close_open_reports(v_uid, r.product_id,
+      case when v_kind in ('store', 'order_store') then r.store_id end, r.review_id, r.reported_user_id,
+      r.order_id, false, p_resolution, v_note);
+  end if;
+  return v_count;
+end;
+$$;
+revoke execute on function public.admin_resolve_report(uuid, public.report_resolution, text, public.suspension_reason, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_resolve_report(uuid, public.report_resolution, text, public.suspension_reason, text)
+  to authenticated;
+
+create function public.admin_list_stores(p_q text default null, p_status public.store_status default null)
+returns table (
+  id uuid, name text, slug text, owner_name text, products_count integer, orders_30d integer,
+  status public.store_status, open_reports integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_q text := nullif(btrim(p_q), '');
+begin
+  perform private.require_admin();
+  if p_status is not null and p_status not in ('approved', 'suspended') then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  return query
+    select s.id, s.name, s.slug, private.short_name(pr.full_name),
+           (select count(*)::integer from public.products p where p.store_id = s.id),
+           (select count(*)::integer from public.orders o where o.store_id = s.id and o.created_at > now() - interval '30 days'),
+           s.status,
+           (select count(*)::integer from public.reports r where r.store_id = s.id and r.status = 'open')
+      from public.stores s
+      join public.profiles pr on pr.id = s.owner_id
+     where s.status in ('approved', 'suspended')
+       and (p_status is null or s.status = p_status)
+       and (v_q is null or public.search_key(s.name) like '%' || public.search_key(v_q) || '%'
+            or public.search_key(pr.full_name) like '%' || public.search_key(v_q) || '%')
+     order by s.name, s.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_list_stores(text, public.store_status) from public, anon, authenticated;
+grant execute on function public.admin_list_stores(text, public.store_status) to authenticated;
+
+create function public.admin_list_moderation_products(p_filter text, p_q text default null)
+returns table (
+  id uuid, name text, store_name text, price_kz integer, moderation_status public.moderation_status,
+  moderation_reason text, open_reports integer, top_reason public.report_reason)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_q text := nullif(btrim(p_q), '');
+begin
+  perform private.require_admin();
+  if p_filter is null or p_filter not in ('reported', 'all', 'hidden') then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  return query
+    select p.id, p.name, s.name, p.price_kz, p.moderation_status, p.moderation_reason,
+           (select count(*)::integer from public.reports r where r.product_id = p.id and r.status = 'open'),
+           (select r.reason from public.reports r where r.product_id = p.id and r.status = 'open'
+             group by r.reason order by count(*) desc, r.reason limit 1)
+      from public.products p
+      join public.stores s on s.id = p.store_id
+     where (p_filter <> 'reported' or exists (select 1 from public.reports r where r.product_id = p.id and r.status = 'open'))
+       and (p_filter <> 'hidden' or p.moderation_status = 'hidden')
+       and (v_q is null or public.search_key(p.name) like '%' || public.search_key(v_q) || '%'
+            or public.search_key(s.name) like '%' || public.search_key(v_q) || '%')
+     order by p.created_at desc, p.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_list_moderation_products(text, text) from public, anon, authenticated;
+grant execute on function public.admin_list_moderation_products(text, text) to authenticated;
+
+create function public.admin_list_moderation_reviews(p_filter text)
+returns table (
+  id uuid, rating smallint, comment text, store_name text, created_at timestamptz,
+  moderation_status public.moderation_status, moderation_reason text, open_reports integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  if p_filter is null or p_filter not in ('reported', 'all', 'hidden') then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  return query
+    select v.id, v.rating, v.comment, s.name, v.created_at, v.moderation_status, v.moderation_reason,
+           (select count(*)::integer from public.reports r where r.review_id = v.id and r.status = 'open')
+      from public.reviews v
+      join public.stores s on s.id = v.store_id
+     where (p_filter <> 'reported' or exists (select 1 from public.reports r where r.review_id = v.id and r.status = 'open'))
+       and (p_filter <> 'hidden' or v.moderation_status = 'hidden')
+     order by v.created_at desc, v.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_list_moderation_reviews(text) from public, anon, authenticated;
+grant execute on function public.admin_list_moderation_reviews(text) to authenticated;
+
+-- O dono vê o motivo da suspensão (V03c). As colunas mudam: drop e create.
+drop function public.get_my_store_decisions();
+create function public.get_my_store_decisions()
+returns table (
+  decision public.store_decision,
+  message text,
+  created_at timestamptz,
+  suspension_reason public.suspension_reason
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select d.decision, d.message, d.created_at, d.suspension_reason
+    from public.store_decisions d
+    join public.stores s on s.id = d.store_id
+   where s.owner_id = (select auth.uid())
+   order by d.created_at desc, d.id desc;
+$$;
+revoke execute on function public.get_my_store_decisions() from public, anon, authenticated;
+grant execute on function public.get_my_store_decisions() to authenticated;

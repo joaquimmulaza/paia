@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select no_plan();
+select plan(103);
 
 -- Os testes não dependem do seed (o rollback final repõe-no).
 delete from public.reports;
@@ -383,6 +383,110 @@ reset role;
 select is((select decision::text from public.store_decisions where store_id = '4b000000-0000-0000-0000-000000000002' order by id desc limit 1),
   'reactivated', '(b) reativação registada');
 select is((select count(*)::integer from public.notifications where type::text = 'store_reactivated'), 1, '(b) store_reactivated ao dono');
+
+-- ===========================================================================
+-- (c) Fila e decisão das denúncias e leituras da administração (Task 4).
+--   Denúncias abertas (por ordem de chegada): produto a1 (Carla, Dina),
+--   avaliação r1 (Bruno), Carla no pedido c1 (Ana), Carla no pedido c3
+--   (Ana), loja 01 no pedido c3 (Carla), loja 01 geral (Dina).
+-- ===========================================================================
+delete from public.notifications;
+insert into public.reports (id, reporter_id, product_id, store_id, reported_user_id, review_id, order_id, reason, description, created_at)
+values
+  ('4e000000-0000-0000-0000-000000000011', '40000000-0000-0000-0000-000000000003', '4a000000-0000-0000-0000-000000000001', null, null, null, null, 'expired', null, now() - interval '7 hours'),
+  ('4e000000-0000-0000-0000-000000000012', '40000000-0000-0000-0000-000000000004', '4a000000-0000-0000-0000-000000000001', null, null, null, null, 'misleading', null, now() - interval '6 hours'),
+  ('4e000000-0000-0000-0000-000000000013', '40000000-0000-0000-0000-000000000002', null, null, null, '4d000000-0000-0000-0000-000000000001', null, 'personal_data', null, now() - interval '5 hours'),
+  ('4e000000-0000-0000-0000-000000000014', '40000000-0000-0000-0000-000000000001', null, null, '40000000-0000-0000-0000-000000000003', null, '4c000000-0000-0000-0000-000000000001', 'no_show', null, now() - interval '4 hours'),
+  ('4e000000-0000-0000-0000-000000000015', '40000000-0000-0000-0000-000000000001', null, null, '40000000-0000-0000-0000-000000000003', null, '4c000000-0000-0000-0000-000000000003', 'offensive', null, now() - interval '3 hours'),
+  ('4e000000-0000-0000-0000-000000000016', '40000000-0000-0000-0000-000000000003', null, '4b000000-0000-0000-0000-000000000001', null, null, '4c000000-0000-0000-0000-000000000003', 'quality', 'Veio partido', now() - interval '2 hours'),
+  ('4e000000-0000-0000-0000-000000000017', '40000000-0000-0000-0000-000000000004', null, '4b000000-0000-0000-0000-000000000001', null, null, null, 'scam', null, now() - interval '1 hour');
+
+-- Só administradores.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select * from public.admin_list_reports('open') $$, 'P0001', 'NOT_ALLOWED', '(c) lista: só administradores');
+select throws_ok($$ select public.admin_get_report('4e000000-0000-0000-0000-000000000011') $$, 'P0001', 'NOT_ALLOWED', '(c) detalhe: só administradores');
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000011', 'no_action', null, null, 'x') $$, 'P0001', 'NOT_ALLOWED', '(c) decidir: só administradores');
+select throws_ok($$ select public.admin_count_open_reports() $$, 'P0001', 'NOT_ALLOWED', '(c) contador: só administradores');
+select throws_ok($$ select * from public.admin_list_stores() $$, 'P0001', 'NOT_ALLOWED', '(c) lojas: só administradores');
+select throws_ok($$ select * from public.admin_list_moderation_products('all') $$, 'P0001', 'NOT_ALLOWED', '(c) produtos: só administradores');
+select throws_ok($$ select * from public.admin_list_moderation_reviews('all') $$, 'P0001', 'NOT_ALLOWED', '(c) avaliações: só administradores');
+reset role;
+
+-- Nenhuma leitura devolve quem denunciou.
+select is((select count(*)::integer from information_schema.parameters p
+             join information_schema.routines r on r.specific_name = p.specific_name
+            where r.routine_schema = 'public' and r.routine_name like 'admin_%'
+              and p.parameter_mode = 'OUT' and p.parameter_name in ('reporter_id', 'buyer_id')),
+  0, '(c) nenhuma função da administração devolve reporter_id nem buyer_id');
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is(public.admin_count_open_reports(), 7, '(c) 7 denúncias abertas');
+select is((select array_agg(target_kind order by created_at) from public.admin_list_reports('open')),
+  array['product', 'product', 'review', 'user', 'user', 'order_store', 'store'], '(c) abertas da mais antiga');
+select is((select target_label from public.admin_list_reports('open') where id = '4e000000-0000-0000-0000-000000000014'),
+  'Carla T.', '(c) a pessoa aparece pelo nome curto do pedido');
+select is((public.admin_get_report('4e000000-0000-0000-0000-000000000011') ->> 'others_open')::integer, 1,
+  '(c) outra denúncia aberta sobre o mesmo produto');
+select is((public.admin_get_report('4e000000-0000-0000-0000-000000000014') ->> 'context_open')::integer, 1,
+  '(c) a mesma pessoa noutro pedido');
+select is((public.admin_get_report('4e000000-0000-0000-0000-000000000016') -> 'order' ->> 'status'), 'delivered',
+  '(c) o detalhe traz o pedido ligado');
+select ok(not (public.admin_get_report('4e000000-0000-0000-0000-000000000011') ? 'reporter_id'), '(c) o detalhe não traz quem denunciou');
+
+-- Leituras.
+select is((select open_reports from public.admin_list_stores('doces') where id = '4b000000-0000-0000-0000-000000000001'),
+  2, '(c) lojas: pesquisa e denúncias abertas (geral e do pedido)');
+select ok(not exists (select 1 from public.admin_list_stores() where status = 'pending_approval'), '(c) lojas: só aprovadas e suspensas');
+select is((select open_reports from public.admin_list_moderation_products('reported') where id = '4a000000-0000-0000-0000-000000000001'),
+  2, '(c) produtos com denúncias');
+select ok(exists (select 1 from public.admin_list_moderation_products('hidden') where id = '4a000000-0000-0000-0000-000000000002'), '(c) produtos ocultos');
+select throws_ok($$ select * from public.admin_list_moderation_products('x') $$, 'P0001', 'INVALID_FILTER', '(c) filtro desconhecido');
+select is((select open_reports from public.admin_list_moderation_reviews('reported') where id = '4d000000-0000-0000-0000-000000000001'),
+  1, '(c) avaliações com denúncias');
+
+-- Decidir.
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000011', 'no_action') $$,
+  'P0001', 'NOTE_REQUIRED', '(c) «Sem ação» sem nota');
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000011', 'warning', null, null, 'x') $$,
+  'P0001', 'INVALID_RESOLUTION', '(c) aviso num produto');
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000011', 'hidden') $$,
+  'P0001', 'REASON_REQUIRED', '(c) ocultar sem motivo para o dono');
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000011', 'hidden', 'Fora da validade', null, 'Confirmado'),
+  2, '(c) ocultar resolve as 2 denúncias do produto');
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000012', 'no_action', null, null, 'x') $$,
+  'P0001', 'ALREADY_DECIDED', '(c) a segunda decisão sobre a mesma denúncia');
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000016', 'no_action', null, null, 'Resolvido entre eles'),
+  1, '(c) «Tive um problema» resolve-se sozinho');
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000014', 'warning', null, null, 'Primeiro aviso'),
+  1, '(c) aviso à pessoa só no mesmo pedido');
+reset role;
+select is((select (moderation_status)::text from public.products where id = '4a000000-0000-0000-0000-000000000001'), 'hidden', '(c) o produto ficou oculto');
+select is((select count(*)::integer from public.moderation_actions where product_id = '4a000000-0000-0000-0000-000000000001'
+            and report_id = '4e000000-0000-0000-0000-000000000011'), 1, '(c) a ação liga-se à denúncia (só a nova)');
+select is((select status::text from public.reports where id = '4e000000-0000-0000-0000-000000000017'), 'open', '(c) a denúncia geral da loja continua aberta');
+select is((select status::text from public.reports where id = '4e000000-0000-0000-0000-000000000015'), 'open', '(c) a da mesma pessoa noutro pedido continua aberta');
+select is((select count(*)::integer from public.notifications where type::text = 'report_resolved'), 4,
+  '(c) report_resolved a cada denunciante (2 do produto, 1 do pedido, 1 da pessoa)');
+select is((select count(*)::integer from public.notifications where user_id = '40000000-0000-0000-0000-000000000003'
+            and type::text <> 'report_resolved'), 0, '(c) a pessoa avisada não recebe nada');
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000017', 'suspended', null, 'confirmed_reports', null),
+  1, '(c) suspender a loja a partir da denúncia');
+select is(public.admin_count_open_reports(), 2, '(c) ficam 2 abertas');
+select is((select count(*)::integer from public.admin_list_reports('resolved')), 10, '(c) resolvidas (5 das secções a e b, 5 desta)');
+reset role;
+select is((select status::text from public.stores where id = '4b000000-0000-0000-0000-000000000001'), 'suspended', '(c) a loja ficou suspensa');
+
+-- O dono lê o motivo da suspensão.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select is((select suspension_reason::text from public.get_my_store_decisions() limit 1), 'confirmed_reports',
+  '(c) o dono vê o motivo da suspensão');
+reset role;
 
 select * from finish();
 rollback;
