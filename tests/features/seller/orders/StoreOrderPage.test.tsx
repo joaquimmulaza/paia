@@ -391,11 +391,11 @@ describe('StoreOrderPage · denunciar o comprador e avaliação recebida (V09d)'
     mount('E2K9M4');
     await user.click(await screen.findByRole('button', { name: 'Denunciar o comprador' }));
     const dialog = await screen.findByRole('dialog', { name: 'Denunciar o comprador' });
-    expect(within(dialog).getAllByRole('radio').map((r) => r.textContent)).toEqual([
-      'Não apareceu na entrega',
-      'Comportamento ofensivo',
-      'Outro',
-    ]);
+    expect(
+      within(dialog)
+        .getAllByRole('radio')
+        .map((r) => r.textContent),
+    ).toEqual(['Não apareceu na entrega', 'Comportamento ofensivo', 'Outro']);
   });
 
   it('pedido novo (ainda não aceite) não tem «Denunciar o comprador»', async () => {

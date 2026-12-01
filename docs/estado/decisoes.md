@@ -155,3 +155,12 @@
 - Ruling: um comentário ou descrição vazio não é enviado (o default `null` da função), como o F3 faz com `p_reason` — custo: nenhum.
 - Ruling: os textos de erro das avaliações e denúncias estão em `src/lib/errors.ts`, com o contexto novo `'report'` (limite diário, alvo desaparecido, prazo); são provisórios até a X04 ser aprovada — custo: trocar textos.
 - Ruling: as sessões na nuvem correm o Docker à mão (`dockerd &`) e o `npm run verify` completo — custo: nenhum.
+- Ruling: o ReportButton recebe `target` (o que se denuncia) e `ariaLabel`; sem sessão leva a `/entrar?voltar=` e o visitante toca outra vez; `useOwnStoreSlug` passou a exportado para esconder «Denunciar» no que é teu — custo: nenhum.
+- Ruling: aviso aprovado na X04 para `PRODUCT_HAS_ORDERS`: «Este produto já não se pode apagar. Oculta-o.» (com pedidos ou com denúncias) — custo: nenhum.
+- Ruling: as datas das avaliações na loja usam `reviewAgo` («hoje», «há N dias/semanas/meses», «há mais de um ano»); no pedido, a data absoluta (`formatDayTime`) — custo: nenhum.
+- Ruling: `list_my_orders` ganhou `can_review` (drop + create na migração do F4a) para o C10 só mostrar «Avaliar esta compra» quando ainda dá — custo: mais uma função do F3 recriada a comparar no remoto.
+- Ruling: as regras dos botões dos pedidos ficam em `src/features/reviews/order-actions.ts` (`buyerActions`, `sellerCanReport`); o servidor decide sempre — custo: nenhum.
+- Ruling: no K05, `ALREADY_REVIEWED` e `REVIEW_WINDOW_CLOSED` voltam ao pedido com o texto num aviso; outros erros ficam num alerta no K05 — custo: nenhum.
+- Ruling: «Tive um problema» não aparece num pedido rejeitado (só entregue, e concluído ou cancelado há ≤ 30 dias) — custo: nenhum.
+- Ruling: a avaliação no pedido (comprador e vendedor) usa `OrderReviewCard`; o `ReviewCard` (com «Denunciar») fica para a loja — custo: nenhum.
+- Ruling: o seed tem duas avaliações na Mimos da Teresa (Kiko 5 com comentário, Rita 4 sem), criadas pelas funções do servidor; a média dessa loja passa a ser a real (4,5 · 2) — custo: o seed depende das assinaturas de `create_review` e do ciclo do pedido.

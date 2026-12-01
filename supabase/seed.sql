@@ -206,3 +206,52 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Avaliações (F4a): o Kiko e a Rita compram «Bolachas de manteiga (10)» à
+-- Mimos da Teresa, a Teresa entrega, cada um confirma e avalia (5 com
+-- comentário; 4 sem comentário). A média da loja passa a ser a das
+-- avaliações (4,5 · 2). Tudo pelas funções do servidor, como nos pedidos.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_teresa constant uuid := 'a0000000-0000-4000-8000-000000000004';
+  v_mimos constant uuid := 'b0000000-0000-4000-8000-000000000004';
+  v_buyer uuid;
+  v_group uuid;
+  v_order uuid;
+  v_proposal bigint;
+  v_review record;
+begin
+  for v_review in
+    select * from (values
+      ('a0000000-0000-4000-8000-000000000003'::uuid, 5, 'Bolachas fresquinhas e entrega certinha na sala.'),
+      ('a0000000-0000-4000-8000-000000000006'::uuid, 4, null)
+    ) as r (buyer, rating, comment)
+  loop
+    v_buyer := v_review.buyer;
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
+    perform public.add_to_cart(
+      (select id from public.products where store_id = v_mimos and name = 'Bolachas de manteiga (10)'), 1);
+    v_group := public.create_checkout(gen_random_uuid(), jsonb_build_array(
+      jsonb_build_object('store_id', v_mimos, 'expected_total_kz', 1000,
+        'mode', 'meeting_point', 'meeting_point', 'Biblioteca')));
+    select o.id into v_order from public.orders o where o.checkout_group_id = v_group;
+    select max(p.id) into v_proposal from public.delivery_proposals p where p.order_id = v_order;
+
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_teresa, 'role', 'authenticated')::text, true);
+    perform public.accept_order(v_order, true, null, v_proposal);
+    perform public.mark_ready(v_order);
+    perform public.mark_delivered(v_order);
+
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
+    perform public.confirm_received(v_order);
+    perform public.create_review(v_order, v_review.rating, v_review.comment);
+  end loop;
+
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;

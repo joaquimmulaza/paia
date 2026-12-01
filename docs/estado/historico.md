@@ -145,4 +145,11 @@ Testes estabilizados: os `findBy`/`waitFor` do Testing Library esperam até 10 s
 | 3. Avaliações no servidor (`create_review`, `list_store_reviews`, `order_json`) | `7cd95a6` |
 | 4. Denúncias no servidor (`create_report`) | `8d1b155` |
 | 5. Camada de dados no cliente | `98f30e6` |
-| 1. Desenhos no canvas («Lote 7 · F4a · Confiança», com a X04) | sem commit; publicados em 2026-12-01, à espera de aprovação |
+| 1. Desenhos no canvas («Lote 7 · F4a · Confiança», com a X04) | sem commit; aprovados pelo responsável em 2026-12-01 |
+| 6. Folha «Denunciar» e denúncias de produtos e lojas | `6b640ee` |
+| 7. Avaliações na página da loja e lista completa | `b85f694` |
+| 8. K05 e o pedido do comprador (com `can_review` em `list_my_orders`) | `c45ee87` |
+| 9. Pedido do vendedor (denunciar o comprador, avaliação recebida) | `c0b5a8c` |
+| 10. Seed, ponta a ponta (`e2e/trust.spec.ts`), README e verificação | commit desta tarefa |
+
+Última verificação completa (2026-12-01, na sessão na nuvem com o Docker): `npm run verify` com os 10 passos a passar: 1179 testes Vitest, 1119 pgTAP e 17 ponta a ponta, com axe sem violações.
