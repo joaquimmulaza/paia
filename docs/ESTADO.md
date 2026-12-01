@@ -15,7 +15,9 @@
 - **F4b1:** spec aprovado pelo responsável (2026-12-01); plano `docs/superpowers/plans/2026-12-01-f4b1-moderacao.md` (10 tarefas), à espera de revisão do responsável. Execução nativa com revisão final.
 - **Feito no F4b1:** as 10 tarefas do plano (commits `c58bbf9..HEAD`, ver `docs/estado/historico.md`); Lote 8 e X05 aprovados pelo responsável. `npm run verify` 10/10: 1216 Vitest, 1222 pgTAP, 18 ponta a ponta.
 - **Revisão final do F4b1:** feita; corrigidos os achados importantes 1 e 3 e os menores 6 e 7 (ver `docs/estado/decisoes.md`); o achado 2 foi decidido pelo responsável: um produto moderado não se apaga, como os denunciados.
-- **Tarefa seguinte:** PR (com autorização) e, depois do merge e **com autorização**, aplicar no remoto as migrações do F4a e do F4b1, por ordem. Depois, o F4b2 · Gestão e suporte.
+- **F4a e F4b1 em `main` (PR #7 e #8) e no remoto** (2026-12-01, com autorização): ver `docs/estado/historico.md`.
+- **Tarefa seguinte:** F4b2 · Gestão e suporte, a começar pelo brainstorming.
+- **Atenção:** a Vercel publica `main` a cada merge; as migrações de uma fase têm de entrar no remoto (com autorização) logo a seguir ao merge, senão a produção chama funções que ainda não existem.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
