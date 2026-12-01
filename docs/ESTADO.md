@@ -6,7 +6,7 @@
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O spec do F4a (`docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`) foi **aprovado pelo responsável em 2026-12-01**; falta o plano.
+- **Fase atual:** F4 · Confiança. F4a (avaliações e denúncias) feito e em `main`; **F4b1 · Moderação em desenho**; F4b2 · Gestão e suporte por desenhar.
 - **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
 - **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** as 10 tarefas do plano, commits `f4a16fc..HEAD` (ver `docs/estado/historico.md`). Desenhos do Lote 7 e X04 aprovados pelo responsável em 2026-12-01, com as duas propostas (aviso neutro ao apagar um produto; legendas «Mau» e «Razoável»). `npm run verify` 10/10 na sessão: 1179 Vitest, 1119 pgTAP, 17 ponta a ponta.
 - **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
