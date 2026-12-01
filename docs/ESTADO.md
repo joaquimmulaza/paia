@@ -7,8 +7,9 @@
 ## Agora
 
 - **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O spec do F4a (`docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`) foi **aprovado pelo responsável em 2026-12-01**; falta o plano.
-- **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), à espera da revisão do responsável. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
+- **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
 - **Tarefa seguinte:** Task 1 do plano: os desenhos em falta no canvas («Lote 7 · F4a · Confiança»), para o responsável aprovar antes de qualquer código.
+- **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
 - **Ambiente na nuvem:** as sessões do Claude Code na nuvem não têm Docker, por isso o `npm run verify` completo (pgTAP, ponta a ponta, axe) corre no computador do responsável.
