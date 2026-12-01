@@ -229,5 +229,160 @@ select is((select product_id from public.list_my_notifications() where type::tex
   '4a000000-0000-0000-0000-000000000003'::uuid, '(a) e o id do produto');
 reset role;
 
+-- ===========================================================================
+-- (b) Ocultar, mostrar, suspender e reativar (Task 3).
+--   Denúncias abertas: a3 (Carla e Dina), loja 02 geral (Carla), loja 02
+--   no pedido c4 (Carla). Avaliação r1 de c1 (loja 01, nota 4). Loja 06
+--   pendente (dona 4...07). c4 aceite e c5 à espera, na loja 02.
+-- ===========================================================================
+select pg_temp.signup('40000000-0000-0000-0000-000000000007', 'f4.gina@exemplo.test', 'student');
+insert into public.stores (id, owner_id, name, slug, description, category_id, logo_path, status, submitted_at)
+values ('4b000000-0000-0000-0000-000000000006', '40000000-0000-0000-0000-000000000007', 'Loja Nova', 'loja-nova',
+        'Nova', (select id from public.categories where slug = 'doces'), 'stores/n/logo.webp', 'pending_approval', now());
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'accepted');
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000004',
+                        '4b000000-0000-0000-0000-000000000002', 'pending_seller');
+update public.order_delivery_details set agreement_status = 'agreed', agreed_at = now()
+ where order_id = '4c000000-0000-0000-0000-000000000004';
+insert into public.reviews (id, order_id, store_id, buyer_id, rating, comment)
+values ('4d000000-0000-0000-0000-000000000001', '4c000000-0000-0000-0000-000000000001',
+        '4b000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003', 4, 'Bom');
+select private.recalc_store_rating('4b000000-0000-0000-0000-000000000001');
+insert into public.reports (reporter_id, product_id, reason) values
+  ('40000000-0000-0000-0000-000000000003', '4a000000-0000-0000-0000-000000000003', 'misleading'),
+  ('40000000-0000-0000-0000-000000000004', '4a000000-0000-0000-0000-000000000003', 'expired');
+insert into public.reports (reporter_id, store_id, reason) values
+  ('40000000-0000-0000-0000-000000000003', '4b000000-0000-0000-0000-000000000002', 'scam');
+insert into public.reports (reporter_id, store_id, order_id, reason) values
+  ('40000000-0000-0000-0000-000000000003', '4b000000-0000-0000-0000-000000000002',
+   '4c000000-0000-0000-0000-000000000004', 'quality');
+delete from public.notifications;
+
+-- Quem não é administrador.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', 'x') $$,
+  'P0001', 'NOT_ALLOWED', '(b) não administrador não oculta produtos');
+select throws_ok($$ select public.admin_moderate_review('4d000000-0000-0000-0000-000000000001', 'hidden', 'x') $$,
+  'P0001', 'NOT_ALLOWED', '(b) não administrador não oculta avaliações');
+select throws_ok($$ select public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', true, 'other', 'x', 'approved') $$,
+  'P0001', 'NOT_ALLOWED', '(b) não administrador não suspende lojas');
+reset role;
+set local role anon;
+select throws_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', 'x') $$,
+  '42501', null, '(b) anon não executa');
+reset role;
+
+-- Produto.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select throws_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', '  ') $$,
+  'P0001', 'REASON_REQUIRED', '(b) ocultar sem motivo');
+select throws_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-0000000000ff', 'hidden', 'x') $$,
+  'P0001', 'NOT_FOUND', '(b) produto inexistente');
+select lives_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', 'Fora da validade', 'Duas denúncias') $$,
+  '(b) a administradora oculta o produto');
+reset role;
+select is((select (moderation_status, moderation_reason)::text from public.products where id = '4a000000-0000-0000-0000-000000000003'),
+  '(hidden,"Fora da validade")', '(b) produto oculto com o motivo');
+select is((select count(*)::integer from public.moderation_actions where product_id = '4a000000-0000-0000-0000-000000000003' and action = 'hide'),
+  1, '(b) a ação fica registada');
+select is((select count(*)::integer from public.notifications
+            where user_id = '40000000-0000-0000-0000-000000000002' and type::text = 'product_hidden'
+              and product_id = '4a000000-0000-0000-0000-000000000003' and store_id = '4b000000-0000-0000-0000-000000000002'),
+  1, '(b) o dono recebe product_hidden');
+select is((select count(*)::integer from public.reports where product_id = '4a000000-0000-0000-0000-000000000003'
+            and status = 'resolved' and resolution_code = 'hidden'), 2, '(b) as 2 denúncias do produto fecham');
+select is((select count(*)::integer from public.notifications where type::text = 'report_resolved'), 2,
+  '(b) cada denunciante recebe report_resolved');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', 'Outra vez') $$,
+  '(b) repetir ocultar não falha');
+reset role;
+select is((select count(*)::integer from public.moderation_actions where product_id = '4a000000-0000-0000-0000-000000000003'),
+  1, '(b) repetir não regista outra ação');
+select is((select count(*)::integer from public.notifications), 3, '(b) repetir não notifica');
+
+-- O dono não volta a mostrar o produto editando.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select throws_ok($$ update public.products set moderation_status = 'visible' where id = '4a000000-0000-0000-0000-000000000003' $$,
+  '42501', null, '(b) o dono não muda moderation_status');
+reset role;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'visible') $$,
+  '(b) a administradora volta a mostrar o produto');
+reset role;
+select is((select (moderation_status, moderation_reason)::text from public.products where id = '4a000000-0000-0000-0000-000000000003'),
+  '(visible,)', '(b) produto visível sem motivo');
+select is((select count(*)::integer from public.notifications where type::text = 'product_shown'), 1, '(b) product_shown ao dono');
+
+-- Avaliação: ocultar a única visível deixa a loja sem média.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_moderate_review('4d000000-0000-0000-0000-000000000001', 'hidden', 'Tem dados pessoais') $$,
+  '(b) ocultar a avaliação');
+reset role;
+select is((select (rating_avg, rating_count)::text from public.stores where id = '4b000000-0000-0000-0000-000000000001'),
+  '(,0)', '(b) sem avaliações visíveis: média nula e 0');
+select is((select count(*)::integer from public.notifications where type::text not in ('report_resolved', 'product_hidden', 'product_shown')),
+  0, '(b) ocultar uma avaliação não avisa ninguém');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_moderate_review('4d000000-0000-0000-0000-000000000001', 'visible') $$,
+  '(b) mostrar a avaliação');
+reset role;
+select is((select (rating_avg, rating_count)::text from public.stores where id = '4b000000-0000-0000-0000-000000000001'),
+  '(4.0,1)', '(b) a média volta');
+
+-- Loja.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select throws_ok($$ select public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', true, null, null, 'approved') $$,
+  'P0001', 'REASON_REQUIRED', '(b) suspender sem motivo');
+select throws_ok($$ select public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', true, 'other', null, 'approved') $$,
+  'P0001', 'MESSAGE_REQUIRED', '(b) «Outro» sem nota');
+select throws_ok($$ select public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', true, 'other', 'x', 'suspended') $$,
+  'P0001', 'ALREADY_DECIDED', '(b) estado esperado desatualizado');
+select throws_ok($$ select public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000006', true, 'other', 'x', 'pending_approval') $$,
+  'P0001', 'INVALID_TRANSITION', '(b) loja pendente não se suspende');
+select is(public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', true, 'confirmed_reports',
+            'Fala connosco para reativar.', 'approved')::text, 'suspended', '(b) suspende a loja');
+reset role;
+select is((select (decision, suspension_reason, message)::text from public.store_decisions
+            where store_id = '4b000000-0000-0000-0000-000000000002' order by id desc limit 1),
+  '(suspended,confirmed_reports,"Fala connosco para reativar.")', '(b) a decisão fica registada');
+select is((select count(*)::integer from public.notifications where type::text = 'store_suspended'
+            and user_id = '40000000-0000-0000-0000-000000000002' and store_id = '4b000000-0000-0000-0000-000000000002'),
+  1, '(b) o dono recebe store_suspended');
+select is((select count(*)::integer from public.reports where store_id = '4b000000-0000-0000-0000-000000000002'
+            and status = 'resolved' and resolution_code = 'suspended'), 2, '(b) as denúncias da loja (geral e do pedido) fecham');
+
+-- Os pedidos em curso continuam; aceitar novos não.
+create temp table t_prop as
+  select max(id) as id from public.delivery_proposals where order_id = '4c000000-0000-0000-0000-000000000005';
+grant select on t_prop to authenticated;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000002');
+set local role authenticated;
+select lives_ok($$ select public.mark_ready('4c000000-0000-0000-0000-000000000004') $$,
+  '(b) loja suspensa: o pedido aceite fica pronto');
+select throws_ok($$ select public.accept_order('4c000000-0000-0000-0000-000000000005', true, null,
+    (select id from t_prop)) $$,
+  'P0001', 'STORE_NOT_APPROVED', '(b) loja suspensa: não aceita pedidos novos');
+reset role;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is(public.admin_set_store_suspension('4b000000-0000-0000-0000-000000000002', false, null, null, 'suspended')::text,
+  'approved', '(b) reativa a loja');
+reset role;
+select is((select decision::text from public.store_decisions where store_id = '4b000000-0000-0000-0000-000000000002' order by id desc limit 1),
+  'reactivated', '(b) reativação registada');
+select is((select count(*)::integer from public.notifications where type::text = 'store_reactivated'), 1, '(b) store_reactivated ao dono');
+
 select * from finish();
 rollback;

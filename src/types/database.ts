@@ -601,6 +601,12 @@ isOneToOne: true
               "ends_at": string,"id": string,"is_active": boolean,"is_live": boolean,"note": string,"position": number,"source": Database["public"]['Enums']["feature_source"],"starts_at": string,"store_id": string,"store_name": string,"store_slug": string,"store_status": Database["public"]['Enums']["store_status"]
             }[]
                            },
+"admin_moderate_product":
+{ Args: { "p_id": string,"p_note"?: string,"p_reason"?: string,"p_status": Database["public"]['Enums']["moderation_status"] }; Returns: undefined
+                           },
+"admin_moderate_review":
+{ Args: { "p_id": string,"p_note"?: string,"p_reason"?: string,"p_status": Database["public"]['Enums']["moderation_status"] }; Returns: undefined
+                           },
 "admin_remove_store_feature":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -612,6 +618,9 @@ isOneToOne: true
                            },
 "admin_set_store_feature_active":
 { Args: { "p_active": boolean,"p_id": string }; Returns: undefined
+                           },
+"admin_set_store_suspension":
+{ Args: { "p_expected_status"?: Database["public"]['Enums']["store_status"],"p_note"?: string,"p_reason"?: Database["public"]['Enums']["suspension_reason"],"p_store_id": string,"p_suspended": boolean }; Returns: Database["public"]['Enums']["store_status"]
                            },
 "agree_location":
 { Args: { "p_expected_proposal_id": number,"p_order_id": string }; Returns: undefined

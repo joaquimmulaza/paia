@@ -213,3 +213,241 @@ end;
 $$;
 revoke execute on function public.list_my_notifications(timestamptz, uuid, integer) from public, anon, authenticated;
 grant execute on function public.list_my_notifications(timestamptz, uuid, integer) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 5. Ações de moderação (Task 3). Só administradores (NOT_ALLOWED), e nunca
+--    sobre a própria loja ou os próprios produtos (como admin_decide_store).
+--    Repetir o estado atual não faz nada. Cada ação regista quem, quando e
+--    porquê, avisa o dono (menos nas avaliações) e fecha as denúncias
+--    abertas do alvo, avisando cada denunciante uma vez.
+-- ---------------------------------------------------------------------------
+
+-- Fecha as denúncias abertas do alvo (regra do «mesmo alvo» do F4a; com
+-- p_include_store_orders, também as da loja ligadas a pedidos) e avisa cada
+-- denunciante com report_resolved. Devolve quantas fechou.
+create function private.close_open_reports(
+  p_admin uuid, p_product uuid, p_store uuid, p_review uuid, p_user uuid, p_order uuid,
+  p_include_store_orders boolean, p_resolution public.report_resolution, p_note text)
+returns integer
+language plpgsql
+volatile
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  with closed as (
+    update public.reports r
+       set status = 'resolved', resolution_code = p_resolution, resolution = p_note,
+           resolved_by = p_admin, resolved_at = now()
+     where r.status = 'open'
+       and ((p_product is not null and r.product_id = p_product)
+         or (p_review is not null and r.review_id = p_review)
+         or (p_store is not null and r.store_id = p_store
+             and (p_include_store_orders or r.order_id is not distinct from p_order))
+         or (p_user is not null and r.reported_user_id = p_user and r.order_id = p_order))
+    returning r.reporter_id
+  ), notified as (
+    insert into public.notifications (user_id, type)
+    select distinct c.reporter_id, 'report_resolved'::public.notification_type from closed c
+    returning 1
+  )
+  select count(*) into v_count from closed;
+  return v_count;
+end;
+$$;
+revoke execute on function private.close_open_reports(uuid, uuid, uuid, uuid, uuid, uuid, boolean, public.report_resolution, text)
+  from public, anon, authenticated;
+
+-- O motivo para o dono (até 280) e a nota interna (até 500), normalizados.
+create function private.moderation_texts(p_reason text, p_note text, out reason text, out note text)
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  reason := nullif(private.normalize_text(p_reason), '');
+  note := nullif(private.normalize_multiline(p_note), '');
+  if char_length(reason) > 280 or reason ~ '[[:cntrl:]]'
+     or char_length(note) > 500 or translate(note, E'\n', '') ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+end;
+$$;
+revoke execute on function private.moderation_texts(text, text) from public, anon, authenticated;
+
+create function public.admin_moderate_product(
+  p_id uuid, p_status public.moderation_status, p_reason text default null, p_note text default null)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_t record := private.moderation_texts(p_reason, p_note);
+  v_current public.moderation_status;
+  v_store uuid;
+  v_owner uuid;
+begin
+  if not (select private.is_admin()) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_status is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  select p.moderation_status, p.store_id, s.owner_id into v_current, v_store, v_owner
+    from public.products p join public.stores s on s.id = p.store_id
+   where p.id = p_id
+     for no key update of p;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if v_owner = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_status = 'hidden' and v_t.reason is null then
+    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
+  end if;
+  if v_current = p_status then
+    return;
+  end if;
+
+  update public.products
+     set moderation_status = p_status,
+         moderation_reason = case when p_status = 'hidden' then v_t.reason end
+   where id = p_id;
+  insert into public.moderation_actions (admin_id, product_id, action, reason, note)
+  values (v_uid, p_id, case when p_status = 'hidden' then 'hide' else 'show' end::public.moderation_action,
+          case when p_status = 'hidden' then v_t.reason end, v_t.note);
+  insert into public.notifications (user_id, type, store_id, product_id)
+  values (v_owner,
+          (case when p_status = 'hidden' then 'product_hidden' else 'product_shown' end)::public.notification_type,
+          v_store, p_id);
+  if p_status = 'hidden' then
+    perform private.close_open_reports(v_uid, p_id, null, null, null, null, false, 'hidden', v_t.note);
+  end if;
+end;
+$$;
+revoke execute on function public.admin_moderate_product(uuid, public.moderation_status, text, text) from public, anon, authenticated;
+grant execute on function public.admin_moderate_product(uuid, public.moderation_status, text, text) to authenticated;
+
+create function public.admin_moderate_review(
+  p_id uuid, p_status public.moderation_status, p_reason text default null, p_note text default null)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_t record := private.moderation_texts(p_reason, p_note);
+  v_current public.moderation_status;
+  v_store uuid;
+  v_owner uuid;
+begin
+  if not (select private.is_admin()) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_status is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  select r.moderation_status, r.store_id into v_current, v_store
+    from public.reviews r where r.id = p_id for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  select s.owner_id into v_owner from public.stores s where s.id = v_store for no key update;
+  if v_owner = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_status = 'hidden' and v_t.reason is null then
+    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
+  end if;
+  if v_current = p_status then
+    return;
+  end if;
+
+  update public.reviews
+     set moderation_status = p_status,
+         moderation_reason = case when p_status = 'hidden' then v_t.reason end
+   where id = p_id;
+  insert into public.moderation_actions (admin_id, review_id, action, reason, note)
+  values (v_uid, p_id, case when p_status = 'hidden' then 'hide' else 'show' end::public.moderation_action,
+          case when p_status = 'hidden' then v_t.reason end, v_t.note);
+  perform private.recalc_store_rating(v_store);
+  if p_status = 'hidden' then
+    perform private.close_open_reports(v_uid, null, null, p_id, null, null, false, 'hidden', v_t.note);
+  end if;
+end;
+$$;
+revoke execute on function public.admin_moderate_review(uuid, public.moderation_status, text, text) from public, anon, authenticated;
+grant execute on function public.admin_moderate_review(uuid, public.moderation_status, text, text) to authenticated;
+
+create function public.admin_set_store_suspension(
+  p_store_id uuid, p_suspended boolean, p_reason public.suspension_reason default null,
+  p_note text default null, p_expected_status public.store_status default null)
+returns public.store_status
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_note text := nullif(private.normalize_multiline(p_note), '');
+  v_status public.store_status;
+  v_owner uuid;
+  v_target public.store_status := case when p_suspended then 'suspended' else 'approved' end;
+begin
+  if not (select private.is_admin()) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_suspended is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  if char_length(v_note) > 500 or translate(v_note, E'\n', '') ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+  select s.status, s.owner_id into v_status, v_owner from public.stores s where s.id = p_store_id for update;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if v_owner = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  if p_expected_status is not null and v_status <> p_expected_status then
+    raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED', detail = v_status::text;
+  end if;
+  if v_status = v_target then
+    return v_status;
+  end if;
+  if v_status not in ('approved', 'suspended') then
+    raise exception using errcode = 'P0001', message = 'INVALID_TRANSITION';
+  end if;
+  if p_suspended and p_reason is null then
+    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
+  end if;
+  if p_suspended and p_reason = 'other' and v_note is null then
+    raise exception using errcode = 'P0001', message = 'MESSAGE_REQUIRED';
+  end if;
+
+  update public.stores set status = v_target, decided_at = now(), decided_by = v_uid where id = p_store_id;
+  insert into public.store_decisions (store_id, admin_id, decision, message, suspension_reason)
+  values (p_store_id, v_uid, (case when p_suspended then 'suspended' else 'reactivated' end)::public.store_decision,
+          v_note, case when p_suspended then p_reason end);
+  perform private.notify(v_owner,
+    (case when p_suspended then 'store_suspended' else 'store_reactivated' end)::public.notification_type,
+    null, p_store_id);
+  if p_suspended then
+    perform private.close_open_reports(v_uid, null, p_store_id, null, null, null, true, 'suspended', null);
+  end if;
+  return v_target;
+end;
+$$;
+revoke execute on function public.admin_set_store_suspension(uuid, boolean, public.suspension_reason, text, public.store_status)
+  from public, anon, authenticated;
+grant execute on function public.admin_set_store_suspension(uuid, boolean, public.suspension_reason, text, public.store_status)
+  to authenticated;
