@@ -162,7 +162,7 @@ interface LocationJson {
   meeting_point: string | null;
 }
 
-interface OrderJson {
+export interface OrderJson {
   id: string;
   code: string;
   status: OrderStatus;
@@ -210,7 +210,7 @@ const location = (l: LocationJson) => ({
   meetingPoint: l.meeting_point ?? null,
 });
 
-function toOrder(o: OrderJson): OrderDetail {
+export function toOrder(o: OrderJson): OrderDetail {
   return {
     id: o.id,
     code: o.code,
