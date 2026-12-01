@@ -13,7 +13,8 @@
 - **F4a em `main` (PR #7, `d298d35`)**; a migração do F4a ainda **não** está no remoto (vai com a do F4b1, com autorização).
 - **F4b em duas partes** (decisão do responsável, 2026-12-01): F4b1 · Moderação (A02, A03, A04) e F4b2 · Gestão e suporte (A05, A06, cancelar pedidos, dados pessoais com motivo).
 - **F4b1:** spec aprovado pelo responsável (2026-12-01); plano `docs/superpowers/plans/2026-12-01-f4b1-moderacao.md` (10 tarefas), à espera de revisão do responsável. Execução nativa com revisão final.
-- **Tarefa seguinte:** Tasks 2–5 do plano do F4b1 (servidor e dados) e depois a Task 1 (desenhos do Lote 8), como no F4a.
+- **Feito no F4b1:** Tasks 2–5 (esquema, ações, denúncias e leituras no servidor, camada de dados), commits `c58bbf9..3ac2afa`; pgTAP a passar (6 ficheiros). A Task 1 (desenhos) está publicada no canvas, página «Lote 8 · F4b1 · Moderação» (A04b, A03b, A02b, V03c, X05).
+- **Tarefa seguinte:** o responsável aprova o Lote 8 e a X05; depois, Tasks 6–10 (A04, A03, A02, loja suspensa e correções do F4a, ponta a ponta) e a revisão final.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.

@@ -164,3 +164,12 @@
 - Ruling: «Tive um problema» não aparece num pedido rejeitado (só entregue, e concluído ou cancelado há ≤ 30 dias) — custo: nenhum.
 - Ruling: a avaliação no pedido (comprador e vendedor) usa `OrderReviewCard`; o `ReviewCard` (com «Denunciar») fica para a loja — custo: nenhum.
 - Ruling: o seed tem duas avaliações na Mimos da Teresa (Kiko 5 com comentário, Rita 4 sem), criadas pelas funções do servidor; a média dessa loja passa a ser a real (4,5 · 2) — custo: o seed depende das assinaturas de `create_review` e do ciclo do pedido.
+
+### F4b1 · Moderação
+
+- Ruling: o `CHECK` das notificações compara `type::text` (os valores novos do enum não se usam como literais na mesma transação da migração) — custo: nenhum.
+- Ruling: `list_my_notifications` e `get_my_store_decisions` recriadas (drop + create) para trazer o produto e o motivo da suspensão — custo: mais duas funções a comparar no remoto.
+- Ruling: as três ações de moderação recusam a própria loja e os próprios produtos (`NOT_ALLOWED`), como o `admin_decide_store` — custo: um administrador que vende precisa de outro administrador.
+- Ruling: `admin_resolve_report` devolve quantas denúncias fecha e liga a ação nova à denúncia; as listas da administração devolvem até 50, sem cursor (como o A01) — custo: paginação se o piloto crescer.
+- Ruling: a moderação usa `exec`/`RpcError` (com o código) e o contexto de erros `'moderation'`; as chaves começam por `['me','admin','moderation', userId]` — custo: dois padrões de chamada na administração.
+- Ruling: o seed recalcula as médias das lojas no fim (só a Mimos da Teresa tem avaliações: 4,5 · 2) — custo: nenhum.
