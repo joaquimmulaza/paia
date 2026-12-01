@@ -95,3 +95,27 @@ describe('notificationText (K04, folha X03)', () => {
     });
   });
 });
+
+describe('notificationText · moderação (F4b1)', () => {
+  it.each([
+    [
+      { type: 'product_hidden', productId: 'p1', productName: 'Gelado de manga' },
+      'A equipa do PAIÁ ocultou Gelado de manga.',
+      'Vê o motivo no produto.',
+      '/vender/produtos/p1',
+    ],
+    [
+      { type: 'product_shown', productId: 'p1', productName: 'Gelado de manga' },
+      'Gelado de manga voltou a estar visível.',
+      undefined,
+      '/vender/produtos/p1',
+    ],
+    [{ type: 'store_suspended' }, 'A tua loja foi suspensa.', 'Vê o motivo.', '/vender/estado'],
+    [{ type: 'store_reactivated' }, 'A tua loja foi reativada.', undefined, '/vender/loja'],
+    [{ type: 'report_resolved' }, 'A tua denúncia foi analisada.', undefined, '/notificacoes'],
+  ] as const)('%j', (overrides, text, hint, to) => {
+    expect(
+      notificationText(notification({ orderId: null, orderCode: null, ...overrides })),
+    ).toEqual({ text, hint, to });
+  });
+});

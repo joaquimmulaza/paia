@@ -19,6 +19,8 @@ interface NotificationRow {
   order_code: string | null;
   store_id: string | null;
   store_name: string | null;
+  product_id?: string | null;
+  product_name?: string | null;
   store_slug: string | null;
   for_seller: boolean;
   buyer_display_name: string | null;
@@ -34,6 +36,8 @@ function toNotification(r: NotificationRow): AppNotification {
     orderCode: r.order_code ?? null,
     storeId: r.store_id ?? null,
     storeName: r.store_name ?? null,
+    productId: r.product_id ?? null,
+    productName: r.product_name ?? null,
     storeSlug: r.store_slug ?? null,
     forSeller: r.for_seller,
     buyerDisplayName: r.buyer_display_name ?? null,

@@ -1,7 +1,18 @@
 // Ecrã K04 · Notificações. Da mais recente para a mais antiga, agrupadas por «Hoje», «Ontem» e
 // datas (dia de Africa/Luanda). As não lidas ficam a negrito, com «Não lida» para os leitores de
 // ecrã; tocar numa marca-a como lida e abre o pedido ou a loja. «Marcar como lidas» marca todas.
-import { Check, MapPin, ReceiptText, Star, Store, X, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  EyeOff,
+  Flag,
+  MapPin,
+  ReceiptText,
+  Star,
+  Store,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
@@ -29,6 +40,11 @@ const ICON: Record<NotificationType, LucideIcon> = {
   store_approved: Store,
   store_rejected: Store,
   review_received: Star,
+  product_hidden: EyeOff,
+  product_shown: Eye,
+  store_suspended: Store,
+  store_reactivated: Store,
+  report_resolved: Flag,
 };
 
 const kicker = 'm-0 font-display text-label font-bold tracking-[0.08em] uppercase';

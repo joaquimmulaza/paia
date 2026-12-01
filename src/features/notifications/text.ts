@@ -15,6 +15,23 @@ export function notificationText(n: AppNotification): NotificationText {
   if (n.type === 'store_rejected') {
     return { text: 'A tua loja precisa de correções.', hint: undefined, to: '/vender/estado' };
   }
+  // Moderação (F4b1).
+  if (n.type === 'store_suspended') {
+    return { text: 'A tua loja foi suspensa.', hint: 'Vê o motivo.', to: '/vender/estado' };
+  }
+  if (n.type === 'store_reactivated') {
+    return { text: 'A tua loja foi reativada.', hint: undefined, to: '/vender/loja' };
+  }
+  if (n.type === 'report_resolved') {
+    return { text: 'A tua denúncia foi analisada.', hint: undefined, to: '/notificacoes' };
+  }
+  if (n.type === 'product_hidden' || n.type === 'product_shown') {
+    const name = n.productName ?? 'Um produto';
+    const to = `/vender/produtos/${n.productId ?? ''}`;
+    return n.type === 'product_hidden'
+      ? { text: `A equipa do PAIÁ ocultou ${name}.`, hint: 'Vê o motivo no produto.', to }
+      : { text: `${name} voltou a estar visível.`, hint: undefined, to };
+  }
 
   const code = `#${n.orderCode ?? ''}`;
   const store = n.storeName ?? 'A loja';

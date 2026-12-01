@@ -18,6 +18,9 @@ export interface AppNotification {
   forSeller: boolean;
   /** «Lia M.» nas de pedido; nulo nas de loja. */
   buyerDisplayName: string | null;
+  /** O produto das notificações de produto (F4b1); nulo nas outras. */
+  productId: string | null;
+  productName: string | null;
   readAt: string | null;
   createdAt: string;
 }

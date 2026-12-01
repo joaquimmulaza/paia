@@ -273,7 +273,7 @@ select throws_ok($$
 $$, '23514', null, '(a) resolvida precisa de quem e quando');
 select lives_ok($$
   update public.reports set status = 'resolved', resolved_by = '40000000-0000-0000-0000-000000000009',
-         resolved_at = now(), resolution = 'Sem ação'
+         resolved_at = now(), resolution = 'Sem ação', resolution_code = 'no_action'
    where id = '4e000000-0000-0000-0000-000000000001';
   insert into public.reports (reporter_id, product_id, reason)
   values ('40000000-0000-0000-0000-000000000003', '4a000000-0000-0000-0000-000000000001', 'misleading')
@@ -583,9 +583,9 @@ select is((select count(*) from public.notifications), (select n0 from t_ids),
 
 -- Limite: 20 em 24 horas (Fábio). As 20 anteriores ficam resolvidas para
 -- não esbarrarem no índice único.
-insert into public.reports (reporter_id, product_id, reason, status, resolved_by, resolved_at, created_at)
+insert into public.reports (reporter_id, product_id, reason, status, resolved_by, resolved_at, created_at, resolution_code)
 select '40000000-0000-0000-0000-000000000006', '4a000000-0000-0000-0000-000000000003', 'expired', 'resolved',
-       '40000000-0000-0000-0000-000000000009', now(), now() - interval '1 hour'
+       '40000000-0000-0000-0000-000000000009', now(), now() - interval '1 hour', 'no_action'
   from generate_series(1, 20);
 select pg_temp.as_user('40000000-0000-0000-0000-000000000006');
 set local role authenticated;

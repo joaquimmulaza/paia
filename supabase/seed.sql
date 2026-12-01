@@ -255,3 +255,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;
+
+-- As médias das lojas passam a ser as das avaliações (as ilustrativas sem
+-- avaliações ficam a zero).
+select private.recalc_store_rating(id) from public.stores;
