@@ -57,6 +57,7 @@ const done = [
     totalKz: 2000,
     itemCount: 1,
     needsAction: false,
+    canReview: true,
   }),
   summary({
     id: 'o5',
@@ -152,8 +153,17 @@ describe('OrdersPage (C10)', () => {
     const recent = await screen.findByRole('region', { name: 'Terminados recentemente' });
     expect(within(recent).getByText('Acessórios do Kiko')).toBeInTheDocument();
     expect(within(recent).getByText('Rejeitado')).toBeInTheDocument();
-    await user.click(within(recent).getByRole('button', { name: 'Avaliar esta compra' }));
-    expect(soon.comingSoon).toHaveBeenCalledTimes(1);
+    const links = within(recent).getAllByRole('link', { name: 'Avaliar esta compra' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', `/pedidos/${done[0]!.code}/avaliar`);
+    void user;
+  });
+
+  it('um concluído que já não se pode avaliar não tem «Avaliar esta compra»', async () => {
+    pages({ active: [], done: [{ ...done[0]!, canReview: false }] });
+    renderOrders();
+    expect(await screen.findByText('Acessórios do Kiko')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Avaliar esta compra' })).toBeNull();
   });
 
   it('«Terminados» mostra os terminados e fica no endereço', async () => {
@@ -162,7 +172,7 @@ describe('OrdersPage (C10)', () => {
     await user.click(await screen.findByRole('button', { name: 'Terminados' }));
     expect(router.state.location.search).toBe('?ver=terminados');
     const list = await screen.findByRole('list', { name: 'Pedidos terminados' });
-    expect(within(list).getAllByRole('link')).toHaveLength(2);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Terminados' })).toHaveAttribute(
       'aria-pressed',
       'true',

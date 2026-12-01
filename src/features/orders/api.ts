@@ -67,6 +67,7 @@ interface MyOrderRow {
   room: string | null;
   meeting_point: string | null;
   needs_action: boolean;
+  can_review?: boolean;
   created_at: string;
   checkout_group_id: string;
 }
@@ -92,6 +93,7 @@ export async function listMyOrders(
     room: r.room ?? null,
     meetingPoint: r.meeting_point ?? null,
     needsAction: r.needs_action,
+    canReview: r.can_review ?? false,
     createdAt: r.created_at,
     checkoutGroupId: r.checkout_group_id,
   }));

@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(118);
+select plan(122);
 
 -- Os testes não dependem do seed (o rollback final repõe-no).
 delete from public.reports;
@@ -598,6 +598,25 @@ select pg_temp.as_user('40000000-0000-0000-0000-000000000006');
 set local role authenticated;
 select lives_ok($$ select public.create_report('store', '4b000000-0000-0000-0000-000000000002', 'scam') $$,
   '(c) uma denúncia de há 25 horas já não conta');
+reset role;
+
+-- ===========================================================================
+-- (d) list_my_orders diz se o comprador ainda pode avaliar (C10).
+--   Carla: c4 concluído e avaliado; c6 concluído há mais de 30 dias; c11
+--   cancelado; c15 concluído há 1 hora, sem avaliação.
+-- ===========================================================================
+select pg_temp.mk_order('4c000000-0000-0000-0000-000000000015', '40000000-0000-0000-0000-000000000003',
+                        '4b000000-0000-0000-0000-000000000002', 'completed');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select is((select can_review from public.list_my_orders('done') where id = '4c000000-0000-0000-0000-000000000015'),
+  true, '(d) concluído há 1 hora, sem avaliação: pode avaliar');
+select is((select can_review from public.list_my_orders('done') where id = '4c000000-0000-0000-0000-000000000004'),
+  false, '(d) já avaliado: não pode');
+select is((select can_review from public.list_my_orders('done') where id = '4c000000-0000-0000-0000-000000000006'),
+  false, '(d) concluído há mais de 30 dias: não pode');
+select is((select can_review from public.list_my_orders('done') where id = '4c000000-0000-0000-0000-000000000011'),
+  false, '(d) cancelado: não pode');
 reset role;
 
 select * from finish();

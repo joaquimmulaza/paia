@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { ReviewPage } from '@/features/reviews/ReviewPage';
 import { StoreReviewsPage } from '@/features/reviews/StoreReviewsPage';
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
 import { FeaturesPage } from '@/features/admin/FeaturesPage';
@@ -55,6 +56,14 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <OrderPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/pedidos/:codigo/avaliar',
+    element: (
+      <RequireAuth>
+        <ReviewPage />
       </RequireAuth>
     ),
   },

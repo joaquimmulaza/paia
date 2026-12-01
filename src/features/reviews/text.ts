@@ -25,3 +25,14 @@ export const RATING_LABELS = ['Muito mau', 'Mau', 'Razoável', 'Bom', 'Excelente
 export function ratingText(rating: number): string {
   return `${rating} de 5 · ${RATING_LABELS[rating - 1] ?? ''}`;
 }
+
+const untilFormat = new Intl.DateTimeFormat('pt-AO', {
+  timeZone: 'Africa/Luanda',
+  day: 'numeric',
+  month: 'long',
+});
+
+/** «Até 31 de dezembro (30 dias depois da conclusão).» (C14). */
+export function reviewUntil(deadline: string): string {
+  return `Até ${untilFormat.format(new Date(deadline))} (30 dias depois da conclusão).`;
+}

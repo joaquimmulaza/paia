@@ -47,6 +47,7 @@ const myOrderRow = (i: number) => ({
   room: '12',
   meeting_point: null,
   needs_action: true,
+  can_review: false,
   created_at: `2026-11-28T09:0${i % 10}:00+00:00`,
   checkout_group_id: 'g1',
 });
@@ -72,6 +73,7 @@ describe('listMyOrders', () => {
           room: '12',
           meetingPoint: null,
           needsAction: true,
+          canReview: false,
           createdAt: '2026-11-28T09:01:00+00:00',
           checkoutGroupId: 'g1',
         },

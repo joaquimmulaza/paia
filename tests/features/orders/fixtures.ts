@@ -107,6 +107,7 @@ export function summary(overrides: Partial<OrderSummary> = {}): OrderSummary {
     room: null,
     meetingPoint: 'Cantina',
     needsAction: true,
+    canReview: false,
     createdAt: '2026-11-30T08:12:00Z',
     checkoutGroupId: 'g1',
     ...overrides,

@@ -500,3 +500,57 @@ end;
 $$;
 revoke execute on function public.create_report(text, uuid, public.report_reason, text) from public, anon, authenticated;
 grant execute on function public.create_report(text, uuid, public.report_reason, text) to authenticated;
+
+-- A lista do comprador (C10) diz se o pedido ainda se pode avaliar (concluído há
+-- menos de 30 dias e sem avaliação). As colunas de saída mudam: drop e create.
+drop function public.list_my_orders(text, timestamptz, uuid, integer);
+create function public.list_my_orders(
+  p_filter text, p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (
+  id uuid,
+  code text,
+  checkout_group_id uuid,
+  status public.order_status,
+  agreement_status public.agreement_status,
+  store_name text,
+  store_slug text,
+  item_count integer,
+  total_kz integer,
+  mode public.delivery_mode,
+  building text,
+  room text,
+  meeting_point text,
+  created_at timestamptz,
+  needs_action boolean,
+  can_review boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_statuses public.order_status[] := private.check_list_args(p_filter, false, p_cursor_at, p_cursor_id);
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+begin
+  return query
+    select o.id, o.code::text, o.checkout_group_id, o.status, d.agreement_status, s.name, s.slug,
+           (select count(*)::integer from public.order_items i where i.order_id = o.id),
+           o.total_kz, d.mode, d.building, d.room, d.meeting_point, o.created_at,
+           (o.status = 'delivered' or (o.status = 'accepted' and d.agreement_status = 'seller_counter')),
+           (o.status = 'completed' and o.completed_at > now() - interval '30 days'
+            and not exists (select 1 from public.reviews r where r.order_id = o.id))
+      from public.orders o
+      join public.stores s on s.id = o.store_id
+      join public.order_delivery_details d on d.order_id = o.id
+     where o.buyer_id = v_uid
+       and o.status = any (v_statuses)
+       and (p_cursor_at is null or (o.created_at, o.id) < (p_cursor_at, p_cursor_id))
+     order by o.created_at desc, o.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.list_my_orders(text, timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_my_orders(text, timestamptz, uuid, integer) to authenticated;

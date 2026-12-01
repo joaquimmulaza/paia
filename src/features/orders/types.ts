@@ -42,6 +42,8 @@ export interface OrderSummary {
   meetingPoint: string | null;
   /** `delivered`, ou `accepted` com `seller_counter` (Ruling 43). */
   needsAction: boolean;
+  /** Concluído há menos de 30 dias e ainda sem avaliação (F4a). */
+  canReview: boolean;
   createdAt: string;
   checkoutGroupId: string;
 }

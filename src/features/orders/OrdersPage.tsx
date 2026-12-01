@@ -5,7 +5,6 @@ import { Check, MapPin, ReceiptText } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
-import { comingSoon } from '@/components/paia/ComingSoon';
 import { PageShell } from '@/components/paia/PageShell';
 import { Button } from '@/components/ui/button';
 import { productsLabel } from '@/features/cart/cart-lines';
@@ -78,8 +77,8 @@ const linkClass = cn(
 
 /** s-order: o cartão inteiro liga ao pedido; os que precisam de ti têm sombra (s-order--live). */
 function OrderCard({ order, now }: { order: OrderSummary; now: Date }) {
-  if (order.status === 'completed') {
-    // «Avaliar esta compra» é um botão: fica fora da ligação, dentro do mesmo cartão.
+  if (order.status === 'completed' && order.canReview) {
+    // «Avaliar esta compra» é outra ligação (para o K05): fica fora da do cartão, no mesmo cartão.
     return (
       <div className={cardClass}>
         <Link
@@ -88,9 +87,8 @@ function OrderCard({ order, now }: { order: OrderSummary; now: Date }) {
         >
           <CardBody order={order} now={now} />
         </Link>
-        <button
-          type="button"
-          onClick={comingSoon}
+        <Link
+          to={`/pedidos/${order.code}/avaliar`}
           className={cn(
             'inline-flex min-h-11 cursor-pointer items-center self-start rounded-sm font-body text-[14px] leading-5 font-bold text-brand-text',
             'touch-manipulation [-webkit-tap-highlight-color:transparent] active:text-ink',
@@ -98,7 +96,7 @@ function OrderCard({ order, now }: { order: OrderSummary; now: Date }) {
           )}
         >
           Avaliar esta compra
-        </button>
+        </Link>
       </div>
     );
   }
