@@ -2,14 +2,14 @@
 
 > **Este ficheiro é a memória comum entre agentes** (Cursor, Antigravity, Claude Code). É curto de propósito: lê-o sempre, inteiro. O resto do estado está em [`docs/estado/`](estado/) e lê-se só a secção de que precisas. Cada agente atualiza-o **no fim de cada tarefa, no mesmo commit da tarefa**, como descreve o [`AGENTS.md`](../AGENTS.md).
 >
-> **Última atualização:** 2026-12-01. F0 a F3 em `main` e online em https://paia-ugs.vercel.app.
+> **Última atualização:** 2026-12-01, com o spec do F4a escrito. F0 a F3 em `main` e online em https://paia-ugs.vercel.app.
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança, **em desenho** (`superpowers:brainstorming`): avaliações (K05), denúncias, moderação, lojas (A02), produtos (A03), denúncias (A04), categorias (A05), utilizadores e pedidos (A06), e o `admin_cancel_order` que ficou do F3. Os ecrãs K05 e A02–A06 estão no canvas; faltam desenhar a folha «Denunciar», as avaliações no C04, a moderação de avaliações, o cancelamento de um pedido pela administração e o que o vendedor vê com um produto oculto ou a loja suspensa.
-- **Tarefa seguinte:** o responsável decide se o F4 se faz num só branch ou em duas partes (F4a: avaliações e denúncias do comprador e do vendedor; F4b: administração); depois, o spec do F4 em `docs/superpowers/specs/` e o plano.
+- **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O F4a está **em desenho**: spec `docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`, à espera de aprovação.
+- **Tarefa seguinte:** o responsável aprova o spec do F4a (secção 8 tem as decisões a confirmar); depois, o plano com `superpowers:writing-plans`. A primeira tarefa do plano são os desenhos em falta no canvas («Lote 7 · F4a»).
 - **Trabalho a meio:** nenhum.
-- **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` tem o Graphify nas regras e esta divisão do estado. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
+- **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
 - **Ambiente na nuvem:** as sessões do Claude Code na nuvem não têm Docker, por isso o `npm run verify` completo (pgTAP, ponta a ponta, axe) corre no computador do responsável.
 
 ## Online (produção)
@@ -26,7 +26,7 @@
 | F1 · Catálogo | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md` |
 | F2 · Vender | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md` |
 | F3 · Pedidos | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança | Em desenho (2026-12-01) | — |
+| F4 · Confiança | F4a em desenho; F4b por desenhar | — |
 | F5 · PWA e piloto | Por planear (ícones já feitos) | — |
 
 Os planos das fases feitas são histórico: não precisas de os ler para continuar.
