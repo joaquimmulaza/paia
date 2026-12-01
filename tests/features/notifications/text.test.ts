@@ -40,7 +40,20 @@ describe('notificationText (K04, folha X03)', () => {
       undefined,
       '/pedidos/A3F2K9',
     ],
-    ['order_completed', false, 'O pedido #A3F2K9 foi concluído.', undefined, '/pedidos/A3F2K9'],
+    [
+      'order_completed',
+      false,
+      'O pedido #A3F2K9 foi concluído.',
+      'Avalia a tua compra.',
+      '/pedidos/A3F2K9',
+    ],
+    [
+      'review_received',
+      true,
+      'Marta S. avaliou o pedido #A3F2K9.',
+      undefined,
+      '/vender/pedidos/A3F2K9',
+    ],
     ['order_cancelled', false, 'O pedido #A3F2K9 foi cancelado.', undefined, '/pedidos/A3F2K9'],
     ['order_new', true, 'Novo pedido #A3F2K9.', 'Aceita ou rejeita.', '/vender/pedidos/A3F2K9'],
     [
