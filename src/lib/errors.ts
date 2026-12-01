@@ -101,6 +101,17 @@ export const MESSAGES = {
   reasonRequired: 'Escolhe o motivo para cancelar.',
   storeNotAcceptingOrders: 'Esta loja não está a aceitar pedidos agora.',
   productHasOrders: 'Este produto já teve pedidos. Oculta-o em vez de o apagar.',
+  // F4a · Avaliações e denúncias (folha X04).
+  alreadyReviewed: 'Já avaliaste este pedido.',
+  reviewWindowClosed:
+    'Já passaram 30 dias desde que o pedido foi concluído. Já não dá para avaliar.',
+  invalidRating: 'Escolhe uma nota de 1 a 5.',
+  alreadyReported: 'Já denunciaste isto. A equipa está a analisar.',
+  invalidReason: 'Escolhe um motivo.',
+  descriptionRequired: 'Descreve o que aconteceu.',
+  reportRateLimited: 'Fizeste muitas denúncias hoje. Tenta outra vez amanhã.',
+  reportTargetGone: 'Isto já não está disponível.',
+  reportNotAllowed: 'Já não podes denunciar isto.',
   /** `mb` com vírgula decimal quando não é inteiro (por exemplo 16,3). */
   imageTooLarge: (mb: number) =>
     `A imagem tem ${Number.isInteger(mb) ? mb : mb.toFixed(1).replace('.', ',')} MB. Escolhe uma com até 15 MB.`,
@@ -169,6 +180,12 @@ const DB_BY_CODE: Record<string, string> = {
   LOCATION_LOCKED: MESSAGES.locationLocked,
   REASON_REQUIRED: MESSAGES.reasonRequired,
   PRODUCT_HAS_ORDERS: MESSAGES.productHasOrders,
+  ALREADY_REVIEWED: MESSAGES.alreadyReviewed,
+  REVIEW_WINDOW_CLOSED: MESSAGES.reviewWindowClosed,
+  INVALID_RATING: MESSAGES.invalidRating,
+  ALREADY_REPORTED: MESSAGES.alreadyReported,
+  INVALID_REASON: MESSAGES.invalidReason,
+  DESCRIPTION_REQUIRED: MESSAGES.descriptionRequired,
   // Só aparecem por erro de programação: texto genérico, mas são códigos conhecidos.
   INVALID_FILTER: MESSAGES.generic,
   INVALID_INPUT: MESSAGES.generic,
@@ -184,8 +201,20 @@ const ORDER_BY_CODE: Record<string, string> = {
   STORE_NOT_APPROVED: MESSAGES.storeNotAcceptingOrders,
 };
 
+/** Nas denúncias: o limite é por dia, e o alvo pode ter desaparecido ou o prazo passado. */
+const REPORT_BY_CODE: Record<string, string> = {
+  RATE_LIMITED: MESSAGES.reportRateLimited,
+  NOT_FOUND: MESSAGES.reportTargetGone,
+  NOT_ALLOWED: MESSAGES.reportNotAllowed,
+};
+
 /** Onde o erro aconteceu, quando o mesmo código tem textos diferentes. */
-export type ErrorContext = 'order';
+export type ErrorContext = 'order' | 'report';
+
+const BY_CONTEXT: Record<ErrorContext, Record<string, string>> = {
+  order: ORDER_BY_CODE,
+  report: REPORT_BY_CODE,
+};
 
 function lookup(table: Record<string, string>, key: string | undefined): string | undefined {
   return key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
@@ -199,7 +228,7 @@ export function translateAuthError(err: { message?: string; code?: string } | nu
 
 /** Traduz os códigos de erro levantados pelas funções e triggers da base de dados. */
 export function translateDbError(code: string, context?: ErrorContext): string {
-  const own = context === 'order' ? lookup(ORDER_BY_CODE, code) : undefined;
+  const own = context ? lookup(BY_CONTEXT[context], code) : undefined;
   return own ?? lookup(DB_BY_CODE, code) ?? MESSAGES.generic;
 }
 

@@ -193,6 +193,35 @@ const orderJson = {
   events: [{ type: 'created', actor_role: 'buyer', created_at: '2026-11-28T09:00:00+00:00' }],
 };
 
+describe('avaliação e prazos no pedido (F4a)', () => {
+  it('mapeia review, review_deadline e report_deadline', async () => {
+    mocks.rpc.mockResolvedValue(
+      ok({
+        ...orderJson,
+        review: { rating: 4, comment: 'Bom', created_at: '2026-12-01T10:00:00+00:00' },
+        review_deadline: '2026-12-31T10:00:00+00:00',
+        report_deadline: '2026-12-31T10:00:00+00:00',
+      }),
+    );
+    const order = await getMyOrder('abc234');
+    expect(order?.review).toEqual({
+      rating: 4,
+      comment: 'Bom',
+      createdAt: '2026-12-01T10:00:00+00:00',
+    });
+    expect(order?.reviewDeadline).toBe('2026-12-31T10:00:00+00:00');
+    expect(order?.reportDeadline).toBe('2026-12-31T10:00:00+00:00');
+  });
+
+  it('sem avaliação nem prazos: null', async () => {
+    mocks.rpc.mockResolvedValue(
+      ok({ ...orderJson, review: null, review_deadline: null, report_deadline: null }),
+    );
+    const order = await getMyOrder('abc234');
+    expect(order).toMatchObject({ review: null, reviewDeadline: null, reportDeadline: null });
+  });
+});
+
 describe('getMyOrder e getStoreOrder', () => {
   it('converte o pedido inteiro para camelCase', async () => {
     mocks.rpc.mockResolvedValue(ok(orderJson));
@@ -219,6 +248,9 @@ describe('getMyOrder e getStoreOrder', () => {
       rejectedReason: null,
       lastProposalId: 12,
       checkoutGroupId: 'g1',
+      review: null,
+      reviewDeadline: null,
+      reportDeadline: null,
       items: [{ productId: 'p1', productName: 'Bolo', unitPriceKz: 300, quantity: 2 }],
       delivery: {
         mode: 'meeting_point',

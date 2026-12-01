@@ -136,6 +136,18 @@ export interface OrderDetail {
   /** Por id, da mais antiga para a mais recente. */
   proposals: DeliveryProposal[];
   events: OrderEvent[];
+  /** A avaliação do comprador (F4a), `null` sem avaliação. */
+  review: OrderReview | null;
+  /** Até quando o comprador pode avaliar (30 dias depois da conclusão); `null` se não concluído. */
+  reviewDeadline: string | null;
+  /** Até quando se denuncia a partir do pedido; `null` em curso (sem limite). */
+  reportDeadline: string | null;
+}
+
+export interface OrderReview {
+  rating: number;
+  comment: string | null;
+  createdAt: string;
 }
 
 /** O contacto da outra parte (`accepted`, `ready_for_handover` e `delivered`). */

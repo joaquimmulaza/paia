@@ -153,3 +153,24 @@ describe('translateAuthError: limite de emails de recuperação', () => {
     expect(translateAuthError({ message: 'email rate limit exceeded' })).toBe(msg);
   });
 });
+
+describe('códigos das avaliações e das denúncias (F4a)', () => {
+  it.each([
+    ['ALREADY_REVIEWED', MESSAGES.alreadyReviewed],
+    ['REVIEW_WINDOW_CLOSED', MESSAGES.reviewWindowClosed],
+    ['INVALID_RATING', MESSAGES.invalidRating],
+    ['ALREADY_REPORTED', MESSAGES.alreadyReported],
+    ['INVALID_REASON', MESSAGES.invalidReason],
+    ['DESCRIPTION_REQUIRED', MESSAGES.descriptionRequired],
+  ])('translateDbError(%s)', (code, expected) => {
+    expect(translateDbError(code)).toBe(expected);
+  });
+
+  it('nas denúncias, o limite, o alvo que desapareceu e o prazo têm textos próprios', () => {
+    expect(translateDbError('RATE_LIMITED', 'report')).toBe(MESSAGES.reportRateLimited);
+    expect(translateDbError('NOT_FOUND', 'report')).toBe(MESSAGES.reportTargetGone);
+    expect(translateDbError('NOT_ALLOWED', 'report')).toBe(MESSAGES.reportNotAllowed);
+    // Fora das denúncias, o RATE_LIMITED continua a ser o do checkout.
+    expect(translateDbError('RATE_LIMITED')).toBe(MESSAGES.rateLimited);
+  });
+});

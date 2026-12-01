@@ -196,6 +196,9 @@ interface OrderJson {
     created_at: string;
   })[];
   events: { type: string; actor_role: OrderActor; created_at: string }[];
+  review?: { rating: number; comment: string | null; created_at: string } | null;
+  review_deadline?: string | null;
+  report_deadline?: string | null;
 }
 
 const location = (l: LocationJson) => ({
@@ -227,6 +230,15 @@ function toOrder(o: OrderJson): OrderDetail {
     rejectedReason: o.rejected_reason ?? null,
     lastProposalId: o.last_proposal_id ?? null,
     checkoutGroupId: o.checkout_group_id ?? null,
+    review: o.review
+      ? {
+          rating: o.review.rating,
+          comment: o.review.comment ?? null,
+          createdAt: o.review.created_at,
+        }
+      : null,
+    reviewDeadline: o.review_deadline ?? null,
+    reportDeadline: o.report_deadline ?? null,
     items: (o.items ?? []).map((i) => ({
       productId: i.product_id,
       productName: i.product_name,
