@@ -154,4 +154,22 @@ describe('CategoriesPage (A05r)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Descer Doces' })).toHaveFocus());
     expect(toast.success).toHaveBeenCalledWith('Guardámos a ordem.');
   });
+
+  it('ao chegar ao fundo, o foco passa para «Subir» da mesma categoria', async () => {
+    const user = userEvent.setup();
+    let resolveReorder: () => void = () => {};
+    api.reorderCategories.mockImplementation(() => new Promise<void>((r) => (resolveReorder = r)));
+    mount();
+    await user.click(await screen.findByRole('button', { name: 'Descer Salgados' }));
+    api.listAdminCategories.mockResolvedValue([
+      LIST[0],
+      { ...LIST[2], position: 1 },
+      { ...LIST[1], position: 2 },
+    ]);
+    resolveReorder();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Subir Salgados' })).toHaveFocus(),
+    );
+    expect(screen.queryByRole('button', { name: 'Descer Salgados' })).toBeNull();
+  });
 });

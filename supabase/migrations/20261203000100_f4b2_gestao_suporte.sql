@@ -269,7 +269,7 @@ begin
   end if;
   v_slug := v_base;
   while exists (select 1 from public.categories c where c.slug = v_slug) loop
-    v_slug := left(v_base, 40 - char_length('-' || v_n)) || '-' || v_n;
+    v_slug := rtrim(left(v_base, 40 - char_length('-' || v_n)), '-') || '-' || v_n;
     v_n := v_n + 1;
   end loop;
   insert into public.categories (name, slug, position)
@@ -347,7 +347,8 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_q text := upper(regexp_replace(btrim(coalesce(p_q, '')), '^#', ''));
+  -- Sem #, espaços nem maiúsculas: «# 6pl0», « 6PL 0 » e «6PL0» procuram o mesmo.
+  v_q text := upper(regexp_replace(coalesce(p_q, ''), '[#[:space:]]', '', 'g'));
 begin
   perform private.require_admin();
   if v_q !~ '^[A-Z0-9]{1,6}$' then

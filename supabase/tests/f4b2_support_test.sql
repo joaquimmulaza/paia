@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(89);
+select plan(92);
 
 delete from public.admin_access_log;
 -- Os testes não dependem do seed (o rollback final repõe-no).
@@ -384,6 +384,17 @@ select is((select (short_name, affiliation, store_name, store_status, orders_cou
              from public.admin_get_user('40000000-0000-0000-0000-000000000001')),
   '("Ana D.",student,"Doces da Ana",approved,0)', '(d) uma pessoa pelo id');
 select throws_ok($$ select * from public.admin_get_user(gen_random_uuid()) $$, 'P0001', 'NOT_FOUND', '(d) pessoa inexistente pelo id');
+reset role;
+
+-- Revisão final: o sufixo do slug nunca deixa um «-» duplo; «# código» com espaço encontra.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_save_category(null, repeat('a', 37) || ' bb') $$, '(e) nome que enche o slug');
+insert into cat_ids values ('longa2', public.admin_save_category(null, repeat('a', 37) || '-bb'));
+select is((select slug from public.categories where id = (select id from cat_ids where k = 'longa2')),
+  repeat('a', 37) || '-2', '(e) o sufixo não deixa um hífen no fim do corte');
+select is((select array_agg(code) from public.admin_search_orders('# ab2cd3')), array['AB2CD3'],
+  '(e) pesquisa com # e espaço');
 reset role;
 
 select * from finish();

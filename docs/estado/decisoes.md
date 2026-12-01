@@ -197,3 +197,4 @@
 - Ruling: no formulário do produto, uma categoria escondida aparece como «Categoria atual (escondida pela equipa)» e continua escolhida — custo: um texto fora do X06.
 - Ruling: o detalhe do pedido no suporte liga ao comprador e a «dono da loja» (sem o nome do dono) — custo: um clique.
 - Ruling: `admin_get_user(p_user_id)` abre uma pessoa pelo endereço a partir de um pedido (sem contactos) — custo: uma função a mais.
+- Ruling (revisão final do F4b2): o sufixo do slug de uma categoria corta o hífen no fim (nunca «--2»); a pesquisa de pedidos ignora `#` e todos os espaços; ao reordenar, o foco espera pela lista nova e passa para o outro botão quando a categoria chega à ponta — custo: nenhum.

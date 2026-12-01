@@ -38,7 +38,9 @@ export function CategoriesPage() {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<AdminCategory | null>(null);
   const [busy, setBusy] = useState(false);
-  const [refocus, setRefocus] = useState<{ id: string; dir: 'up' | 'down' } | null>(null);
+  const [refocus, setRefocus] = useState<{ id: string; dir: 'up' | 'down'; index: number } | null>(
+    null,
+  );
   const nameRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -47,8 +49,8 @@ export function CategoriesPage() {
   useEffect(() => {
     if (!refocus || !tableRef.current) return;
     const row = tableRef.current.querySelector<HTMLElement>(`[data-category="${refocus.id}"]`);
-    const index = items.findIndex((c) => c.id === refocus.id);
-    if (!row || index < 0) return;
+    // Espera pela lista nova: antes dela, a categoria ainda está no sítio antigo.
+    if (!row || items.findIndex((c) => c.id === refocus.id) !== refocus.index) return;
     const wanted = row.querySelector<HTMLElement>(`[data-move="${refocus.dir}"]`);
     (wanted ?? row.querySelector<HTMLElement>('[data-move]'))?.focus();
     setRefocus(null);
@@ -107,7 +109,7 @@ export function CategoriesPage() {
     if (a === undefined || b === undefined) return;
     ids[i] = b;
     ids[j] = a;
-    setRefocus({ id: category.id, dir });
+    setRefocus({ id: category.id, dir, index: j });
     void run(() => reorderCategories(ids), 'Guardámos a ordem.');
   }
 
