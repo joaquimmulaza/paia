@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-do
 import { StoresAdminPage } from '@/features/admin/StoresAdminPage';
 import { ModerationPage } from '@/features/admin/ModerationPage';
 import { ReportsPage } from '@/features/admin/ReportsPage';
+import { CategoriesPage } from '@/features/admin/CategoriesPage';
 import { ReviewPage } from '@/features/reviews/ReviewPage';
 import { StoreReviewsPage } from '@/features/reviews/StoreReviewsPage';
 import { ApplicationsPage } from '@/features/admin/ApplicationsPage';
@@ -247,6 +248,16 @@ export const routes: RouteObject[] = [
       <RequireAuth>
         <RequireAdmin>
           <StoresAdminPage />
+        </RequireAdmin>
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/admin/categorias',
+    element: (
+      <RequireAuth>
+        <RequireAdmin>
+          <CategoriesPage />
         </RequireAdmin>
       </RequireAuth>
     ),

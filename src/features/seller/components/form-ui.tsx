@@ -70,6 +70,10 @@ export function CategorySelect({
             {c.name}
           </option>
         ))}
+        {/* F4b2: a categoria do produto pode ter sido escondida pela equipa; continua escolhida. */}
+        {categories && value !== '' && !categories.some((c) => c.id === value) && (
+          <option value={value}>Categoria atual (escondida pela equipa)</option>
+        )}
       </select>
       <ChevronDown
         aria-hidden="true"
