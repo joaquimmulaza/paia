@@ -145,3 +145,22 @@
 - Ruling: os ícones geram-se com `python3 scripts/pwa-icons.py` (Pillow), a partir de `Orange Community Mark and PAIÁ Logo.png`: o branco do fundo passa a transparente por «cor para alfa» e a cor da arte recupera-se sem alterações; o projeto não tinha nenhuma biblioteca de imagem em Node — custo: regenerar precisa de Python com Pillow.
 - Ruling: margens de 10 % nos ícones «any», 14 % no apple-touch (o iOS arredonda os cantos) e 3 % no favicon, que é transparente; os outros ícones são opacos sobre `paper` — custo: nenhum.
 - Ruling: só o manifesto e os ícones; o service worker, o `vite-plugin-pwa`, a página offline (S01) e o convite de instalação (S03) continuam no F5. O Chromium já lê o manifesto sem erros nem impedimentos de instalação — custo: sem offline até ao F5.
+
+### F4a · Avaliações e denúncias
+
+- Ruling: o convite a avaliar vai na dica da notificação `order_completed` do comprador («Avalia a tua compra.»), não no texto principal; `review_received` tem o ícone `Star` — custo: só visual.
+- Ruling: `reviews` e `reports` ficam fechadas; o `service_role` só tem SELECT e INSERT (padrão do F3) — custo: nenhum.
+- Ruling: `create_review` e `create_report` validam o texto (> 500 → `INVALID_TEXT`) antes do insert e traduzem um `check_violation` do trigger para `INVALID_TEXT` — custo: nenhum.
+- Ruling: um motivo fora do enum chega como 22P02 e o cliente traduz para `NOT_FOUND`; o cliente só envia motivos da lista fixa (`src/features/reports/reasons.ts`) — custo: mensagem genérica num caso que a interface não deixa acontecer.
+- Ruling: um comentário ou descrição vazio não é enviado (o default `null` da função), como o F3 faz com `p_reason` — custo: nenhum.
+- Ruling: os textos de erro das avaliações e denúncias estão em `src/lib/errors.ts`, com o contexto novo `'report'` (limite diário, alvo desaparecido, prazo); são provisórios até a X04 ser aprovada — custo: trocar textos.
+- Ruling: as sessões na nuvem correm o Docker à mão (`dockerd &`) e o `npm run verify` completo — custo: nenhum.
+- Ruling: o ReportButton recebe `target` (o que se denuncia) e `ariaLabel`; sem sessão leva a `/entrar?voltar=` e o visitante toca outra vez; `useOwnStoreSlug` passou a exportado para esconder «Denunciar» no que é teu — custo: nenhum.
+- Ruling: aviso aprovado na X04 para `PRODUCT_HAS_ORDERS`: «Este produto já não se pode apagar. Oculta-o.» (com pedidos ou com denúncias) — custo: nenhum.
+- Ruling: as datas das avaliações na loja usam `reviewAgo` («hoje», «há N dias/semanas/meses», «há mais de um ano»); no pedido, a data absoluta (`formatDayTime`) — custo: nenhum.
+- Ruling: `list_my_orders` ganhou `can_review` (drop + create na migração do F4a) para o C10 só mostrar «Avaliar esta compra» quando ainda dá — custo: mais uma função do F3 recriada a comparar no remoto.
+- Ruling: as regras dos botões dos pedidos ficam em `src/features/reviews/order-actions.ts` (`buyerActions`, `sellerCanReport`); o servidor decide sempre — custo: nenhum.
+- Ruling: no K05, `ALREADY_REVIEWED` e `REVIEW_WINDOW_CLOSED` voltam ao pedido com o texto num aviso; outros erros ficam num alerta no K05 — custo: nenhum.
+- Ruling: «Tive um problema» não aparece num pedido rejeitado (só entregue, e concluído ou cancelado há ≤ 30 dias) — custo: nenhum.
+- Ruling: a avaliação no pedido (comprador e vendedor) usa `OrderReviewCard`; o `ReviewCard` (com «Denunciar») fica para a loja — custo: nenhum.
+- Ruling: o seed tem duas avaliações na Mimos da Teresa (Kiko 5 com comentário, Rita 4 sem), criadas pelas funções do servidor; a média dessa loja passa a ser a real (4,5 · 2) — custo: o seed depende das assinaturas de `create_review` e do ciclo do pedido.

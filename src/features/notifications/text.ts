@@ -44,6 +44,12 @@ export function notificationText(n: AppNotification): NotificationText {
     case 'order_delivered':
       return done(`${store} marcou o pedido ${code} como entregue.`, 'Confirma que recebeste.');
     case 'order_completed':
-      return done(`O pedido ${code} foi concluído.`);
+      // O comprador é convidado a avaliar; o pedido mostra «Avaliar esta compra» se ainda der.
+      return done(
+        `O pedido ${code} foi concluído.`,
+        n.forSeller ? undefined : 'Avalia a tua compra.',
+      );
+    case 'review_received':
+      return done(`${n.buyerDisplayName ?? 'O comprador'} avaliou o pedido ${code}.`);
   }
 }

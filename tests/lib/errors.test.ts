@@ -107,7 +107,7 @@ describe('códigos do carrinho e dos pedidos (X03)', () => {
     ['LOCATION_NOT_AGREED', 'Primeiro combinem o local. Depois marca como pronto.'],
     ['LOCATION_LOCKED', 'O local já não pode mudar: o pedido está pronto para entregar.'],
     ['REASON_REQUIRED', 'Escolhe o motivo para cancelar.'],
-    ['PRODUCT_HAS_ORDERS', 'Este produto já teve pedidos. Oculta-o em vez de o apagar.'],
+    ['PRODUCT_HAS_ORDERS', 'Este produto já não se pode apagar. Oculta-o.'],
     ['INVALID_FILTER', GENERIC],
     ['INVALID_INPUT', GENERIC],
   ])('translateDbError(%s)', (code, expected) => {
@@ -151,5 +151,26 @@ describe('translateAuthError: limite de emails de recuperação', () => {
     const msg = 'Pediste muitas ligações. Espera um minuto e tenta outra vez.';
     expect(translateAuthError({ code: 'over_email_send_rate_limit' })).toBe(msg);
     expect(translateAuthError({ message: 'email rate limit exceeded' })).toBe(msg);
+  });
+});
+
+describe('códigos das avaliações e das denúncias (F4a)', () => {
+  it.each([
+    ['ALREADY_REVIEWED', MESSAGES.alreadyReviewed],
+    ['REVIEW_WINDOW_CLOSED', MESSAGES.reviewWindowClosed],
+    ['INVALID_RATING', MESSAGES.invalidRating],
+    ['ALREADY_REPORTED', MESSAGES.alreadyReported],
+    ['INVALID_REASON', MESSAGES.invalidReason],
+    ['DESCRIPTION_REQUIRED', MESSAGES.descriptionRequired],
+  ])('translateDbError(%s)', (code, expected) => {
+    expect(translateDbError(code)).toBe(expected);
+  });
+
+  it('nas denúncias, o limite, o alvo que desapareceu e o prazo têm textos próprios', () => {
+    expect(translateDbError('RATE_LIMITED', 'report')).toBe(MESSAGES.reportRateLimited);
+    expect(translateDbError('NOT_FOUND', 'report')).toBe(MESSAGES.reportTargetGone);
+    expect(translateDbError('NOT_ALLOWED', 'report')).toBe(MESSAGES.reportNotAllowed);
+    // Fora das denúncias, o RATE_LIMITED continua a ser o do checkout.
+    expect(translateDbError('RATE_LIMITED')).toBe(MESSAGES.rateLimited);
   });
 });

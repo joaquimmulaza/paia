@@ -25,7 +25,7 @@ export function addErrorText(error: unknown, name: string): string {
  * O slug da loja de quem tem sessão (`undefined` sem loja, sem sessão ou ainda a carregar).
  * Partilha a cache de `useMyStore`; se não chegar a tempo, o servidor recusa com OWN_STORE.
  */
-function useOwnStoreSlug(): string | undefined {
+export function useOwnStoreSlug(): string | undefined {
   const { session } = useAuth();
   const store = useQuery({
     queryKey: sellerKeys.store(),

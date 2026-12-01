@@ -2,15 +2,19 @@
 
 > **Este ficheiro é a memória comum entre agentes** (Cursor, Antigravity, Claude Code). É curto de propósito: lê-o sempre, inteiro. O resto do estado está em [`docs/estado/`](estado/) e lê-se só a secção de que precisas. Cada agente atualiza-o **no fim de cada tarefa, no mesmo commit da tarefa**, como descreve o [`AGENTS.md`](../AGENTS.md).
 >
-> **Última atualização:** 2026-12-01. F0 a F3 em `main` e online em https://paia-ugs.vercel.app.
+> **Última atualização:** 2026-12-01, com o spec do F4a escrito. F0 a F3 em `main` e online em https://paia-ugs.vercel.app.
 
 ## Agora
 
-- **Fase atual:** F4 · Confiança, **em desenho** (`superpowers:brainstorming`): avaliações (K05), denúncias, moderação, lojas (A02), produtos (A03), denúncias (A04), categorias (A05), utilizadores e pedidos (A06), e o `admin_cancel_order` que ficou do F3. Os ecrãs K05 e A02–A06 estão no canvas; faltam desenhar a folha «Denunciar», as avaliações no C04, a moderação de avaliações, o cancelamento de um pedido pela administração e o que o vendedor vê com um produto oculto ou a loja suspensa.
-- **Tarefa seguinte:** o responsável decide se o F4 se faz num só branch ou em duas partes (F4a: avaliações e denúncias do comprador e do vendedor; F4b: administração); depois, o spec do F4 em `docs/superpowers/specs/` e o plano.
+- **Fase atual:** F4 · Confiança, dividido em **F4a** (avaliações e denúncias, do comprador e do vendedor) e **F4b** (administração: A02–A06, moderação, suspensões, `admin_cancel_order`), por decisão do responsável (2026-12-01). O spec do F4a (`docs/superpowers/specs/2026-12-01-f4a-avaliacoes-denuncias-design.md`) foi **aprovado pelo responsável em 2026-12-01**; falta o plano.
+- **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
+- **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** as 10 tarefas do plano, commits `f4a16fc..HEAD` (ver `docs/estado/historico.md`). Desenhos do Lote 7 e X04 aprovados pelo responsável em 2026-12-01, com as duas propostas (aviso neutro ao apagar um produto; legendas «Mau» e «Razoável»). `npm run verify` 10/10 na sessão: 1179 Vitest, 1119 pgTAP, 17 ponta a ponta.
+- **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
+- **Tarefa seguinte:** merge do F4a em `main` e migração `20261201000000_f4a_confianca.sql` no remoto, **só com autorização do responsável** (de preferência em sequência com o F4b). Depois, o F4b · Administração (brainstorming, spec e plano).
+- **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
-- **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` tem o Graphify nas regras e esta divisão do estado. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
-- **Ambiente na nuvem:** as sessões do Claude Code na nuvem não têm Docker, por isso o `npm run verify` completo (pgTAP, ponta a ponta, axe) corre no computador do responsável.
+- **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
+- **Ambiente na nuvem:** o Docker arranca à mão (`dockerd &`) e o `npm run verify` completo corre na sessão (ver `AGENTS.md`, «Ambiente local»). Verificado em 2026-12-01: 10/10 em `main`.
 
 ## Online (produção)
 
@@ -26,7 +30,7 @@
 | F1 · Catálogo | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md` |
 | F2 · Vender | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md` |
 | F3 · Pedidos | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança | Em desenho (2026-12-01) | — |
+| F4 · Confiança | F4a em desenho; F4b por desenhar | — |
 | F5 · PWA e piloto | Por planear (ícones já feitos) | — |
 
 Os planos das fases feitas são histórico: não precisas de os ler para continuar.

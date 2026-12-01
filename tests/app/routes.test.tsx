@@ -67,6 +67,12 @@ vi.mock('@/features/orders/api', async (importOriginal) => ({
   ...orders,
 }));
 
+const reviews = vi.hoisted(() => ({
+  listStoreReviews: vi.fn(async () => ({ items: [], next: null })),
+  createReview: vi.fn(),
+}));
+vi.mock('@/features/reviews/api', () => reviews);
+
 import { routes } from '@/app/router';
 import { renderRoutes } from '../utils/renderRoutes';
 
@@ -88,6 +94,22 @@ beforeEach(() => {
 });
 
 describe('rotas da aplicação', () => {
+  it('/pedidos/:codigo/avaliar (K05) pede sessão e guarda o regresso', async () => {
+    const { router } = renderRoutes(routes, '/pedidos/A3F2K9/avaliar');
+    await screen.findByRole('heading', { level: 1 });
+    expect(router.state.location.pathname).toBe('/entrar');
+    expect(router.state.location.search).toBe(
+      `?${new URLSearchParams({ voltar: '/pedidos/A3F2K9/avaliar' })}`,
+    );
+  });
+
+  it('/loja/:slug/avaliacoes é pública e mostra a lista completa (C04c)', async () => {
+    renderRoutes(routes, '/loja/doces-da-ana/avaliacoes');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Avaliações' }),
+    ).toBeInTheDocument();
+  });
+
   it('no perfil (com RequireAuth), terminar sessão acaba em /entrar', async () => {
     const user = userEvent.setup({ delay: null });
     auth.state = { session: { user: { id: 'u1' } }, loading: false };

@@ -168,12 +168,27 @@ describe('ProductPage (C03), conteúdo', () => {
     expect(screen.getByText(NOTICE)).toBeInTheDocument();
   });
 
-  it('«Denunciar produto» mostra «Disponível em breve»', async () => {
+  it('«Denunciar produto» abre a folha do produto (R01)', async () => {
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
     const user = userEvent.setup({ delay: null });
     renderProduct();
     await ready();
     await user.click(screen.getByRole('button', { name: 'Denunciar produto' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Denunciar produto' });
+    expect(
+      within(dialog).getByText(/Fatia de bolo de chocolate · Doces da Ana/),
+    ).toBeInTheDocument();
+  });
+
+  it('num produto da própria loja não há «Denunciar produto»', async () => {
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    seller.getMyStore.mockResolvedValue({ id: 's1', slug: 'doces-da-ana', status: 'approved' });
+    renderProduct();
+    await ready();
+    await waitFor(() => expect(seller.getMyStore).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Denunciar produto' })).not.toBeInTheDocument(),
+    );
   });
 
   it('o cabeçalho tem «Voltar» e o carrinho, que liga a /carrinho', async () => {

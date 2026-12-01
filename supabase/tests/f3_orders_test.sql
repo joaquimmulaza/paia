@@ -17,6 +17,8 @@ select plan(428);
 -- Os testes não dependem do seed: dentro desta transação apagam-se as
 -- linhas que o seed criou (o rollback final repõe-nas). As FKs para
 -- stores e products são restrict.
+delete from public.reports;
+delete from public.reviews;
 delete from public.notifications;
 delete from public.cart_items;
 delete from public.order_events;

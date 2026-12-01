@@ -3,6 +3,9 @@
 // o estado. As transições passam pelas funções do servidor; um INVALID_TRANSITION ou um
 // STALE_PROPOSAL relê o pedido e anuncia «Este pedido mudou.»; uma loja que deixou de estar
 // aprovada (STORE_NOT_APPROVED) mostra o texto do F2.
+import { ReportButton } from '@/features/reports/ReportButton';
+import { OrderReviewCard } from '@/features/reviews/OrderReviewCard';
+import { sellerCanReport } from '@/features/reviews/order-actions';
 import { CircleAlert, Clock, Info, MapPin } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -280,6 +283,18 @@ function OrderView({ order, queryCode }: { order: OrderDetail; queryCode: string
             onPropose={() => setSheet('propose')}
             onCancel={() => setSheet('cancel')}
           />
+          {order.review && (
+            <OrderReviewCard title="Avaliação recebida" review={order.review} now={now} />
+          )}
+          {sellerCanReport(order, now) && (
+            <ReportButton
+              audience="order_seller"
+              kind="order"
+              id={order.id}
+              label="Denunciar o comprador"
+              target={`Pedido #${order.code} · ${name}`}
+            />
+          )}
         </>
       )}
 

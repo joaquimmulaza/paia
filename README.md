@@ -162,6 +162,16 @@ O comprador junta produtos de uma ou mais lojas no carrinho e envia **um pedido 
 
 **Experimentar em local.** O seed tem dois pedidos da Sara (`sara@exemplo.test`): um «A aguardar» na Doces da Ana e um «Entregue» nos Salgados do Bloco. As contas do seed não servem para entrar; para experimentar, cria contas novas ou corre os ponta a ponta `e2e/orders.spec.ts` (o ciclo inteiro, com axe em C07–C13, V04, V07–V09 e K04) e `e2e/password-reset.spec.ts` (o email da ligação lê-se no Mailpit, em http://localhost:55324).
 
+## Avaliações e denúncias
+
+O comprador avalia a loja depois de um pedido **concluído**, uma vez por pedido e até 30 dias depois (nota de 1 a 5 e comentário opcional). A página da loja mostra a média, o número e os comentários, **sem o nome** de quem avaliou. Qualquer pessoa com sessão denuncia um produto, uma loja ou uma avaliação; o comprador denuncia a loja a partir de um pedido («Tive um problema») e o vendedor denuncia o comprador a partir de um pedido aceite. Uma denúncia **nunca muda nada sozinha** e ninguém é avisado; a fila da administração chega no F4b.
+
+**Rotas:** `/pedidos/:codigo/avaliar` (K05, pede sessão) e `/loja/:slug/avaliacoes` (todas as avaliações, pública). A folha «Denunciar» abre nos ecrãs do produto, da loja, dos pedidos e das avaliações.
+
+**Servidor:** as tabelas `reviews` e `reports` estão fechadas; tudo passa por `create_review`, `list_store_reviews` e `create_report`. Limite: 20 denúncias por pessoa em 24 horas; a mesma pessoa não tem duas denúncias abertas sobre o mesmo alvo. Um produto denunciado não se apaga (o vendedor oculta-o).
+
+**Experimentar em local.** O seed tem duas avaliações na Mimos da Teresa (do Kiko, com comentário, e da Rita, sem). O ponta a ponta `e2e/trust.spec.ts` avalia, denuncia e corre o axe no K05, na loja, na lista de avaliações e com a folha aberta.
+
 ## Trabalhar com vários agentes
 
 O PAIÁ é desenvolvido com vários agentes (Claude Code, Cursor, Antigravity), alternados quando um deles fica sem tokens. Para que qualquer um continue no ponto certo:

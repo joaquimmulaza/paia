@@ -39,6 +39,22 @@ function renderOrder(code = 'A3F2K9') {
   );
 }
 
+function completed(overrides: Parameters<typeof detail>[0] = {}) {
+  const future = new Date(NOW.getTime() + 20 * 86_400_000).toISOString();
+  return detail({
+    status: 'completed',
+    agreementStatus: 'agreed',
+    delivery: agreedDelivery,
+    readyAt: '2026-11-30T09:00:00Z',
+    deliveredAt: '2026-11-30T09:10:00Z',
+    completedAt: '2026-11-30T09:20:00Z',
+    completedBy: 'buyer',
+    reviewDeadline: future,
+    reportDeadline: future,
+    ...overrides,
+  });
+}
+
 const statusHeading = () =>
   screen.findByRole('heading', {
     level: 2,
@@ -422,11 +438,13 @@ describe('OrderPage · entregue (C12)', () => {
     expect(api.confirmReceived).toHaveBeenCalledWith('o1');
   });
 
-  it('«Tive um problema» fica «Disponível em breve»', async () => {
+  it('«Tive um problema» abre a folha com os motivos do pedido (C12b)', async () => {
     const user = userEvent.setup();
     renderOrder();
     await user.click(await screen.findByRole('button', { name: 'Tive um problema' }));
-    expect(soon.comingSoon).toHaveBeenCalledTimes(1);
+    const dialog = await screen.findByRole('dialog', { name: 'Tive um problema' });
+    expect(within(dialog).getByRole('radio', { name: 'Não recebi o pedido' })).toBeInTheDocument();
+    expect(soon.comingSoon).not.toHaveBeenCalled();
   });
 });
 
@@ -490,20 +508,69 @@ describe('OrderPage · terminados (C13)', () => {
     expect(screen.getByText('Não apareceste na entrega. Esperei 20 minutos.')).toBeInTheDocument();
   });
 
-  it('concluído: «Avaliar esta compra» fica «Disponível em breve»', async () => {
-    const user = userEvent.setup();
+  it('concluído com prazo e sem avaliação: o cartão «Avaliar esta compra» (C14)', async () => {
+    api.getMyOrder.mockResolvedValue(completed());
+    renderOrder();
+    expect(await statusHeading()).toHaveTextContent('Concluído');
+    expect(screen.getByRole('heading', { level: 2, name: 'Como correu?' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Avaliar esta compra' })).toHaveAttribute(
+      'href',
+      '/pedidos/A3F2K9/avaliar',
+    );
+    expect(screen.getByRole('button', { name: 'Tive um problema' })).toBeInTheDocument();
+  });
+
+  it('concluído e avaliado: mostra a tua avaliação, sem «Avaliar» (C14)', async () => {
+    api.getMyOrder.mockResolvedValue(
+      completed({ review: { rating: 4, comment: 'Bolo bom.', createdAt: NOW.toISOString() } }),
+    );
+    renderOrder();
+    const card = (await screen.findByRole('heading', { name: 'A tua avaliação' })).closest(
+      'section',
+    )!;
+    expect(within(card).getByText('4 de 5 · Bom')).toBeInTheDocument();
+    expect(within(card).getByText('Bolo bom.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Avaliar esta compra' })).toBeNull();
+  });
+
+  it('concluído há mais de 30 dias: sem «Avaliar» nem «Tive um problema», com o aviso', async () => {
+    const past = new Date(NOW.getTime() - 60_000).toISOString();
+    api.getMyOrder.mockResolvedValue(completed({ reviewDeadline: past, reportDeadline: past }));
+    renderOrder();
+    expect(
+      await screen.findByText(
+        'Já não dá para avaliar nem denunciar este pedido: passaram mais de 30 dias.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Avaliar esta compra' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tive um problema' })).toBeNull();
+  });
+
+  it('cancelado há menos de 30 dias tem «Tive um problema»; rejeitado não', async () => {
+    const future = new Date(NOW.getTime() + 86_400_000).toISOString();
+    api.getMyOrder.mockResolvedValue(
+      detail({ status: 'cancelled', cancelledBy: 'buyer', reportDeadline: future }),
+    );
+    const { unmount } = renderOrder();
+    expect(await screen.findByRole('button', { name: 'Tive um problema' })).toBeInTheDocument();
+    unmount();
     api.getMyOrder.mockResolvedValue(
       detail({
-        status: 'completed',
-        agreementStatus: 'agreed',
-        delivery: agreedDelivery,
-        completedBy: 'buyer',
+        status: 'rejected',
+        acceptedAt: null,
+        rejectedReason: 'Esgotou.',
+        reportDeadline: future,
       }),
     );
     renderOrder();
-    expect(await statusHeading()).toHaveTextContent('Concluído');
-    await user.click(screen.getByRole('button', { name: 'Avaliar esta compra' }));
-    expect(soon.comingSoon).toHaveBeenCalledTimes(1);
+    expect(await statusHeading()).toHaveTextContent('Rejeitado');
+    expect(screen.queryByRole('button', { name: 'Tive um problema' })).toBeNull();
+  });
+
+  it('aceite (em curso) não tem «Tive um problema»', async () => {
+    renderOrder();
+    expect(await statusHeading()).toHaveTextContent('Aceite');
+    expect(screen.queryByRole('button', { name: 'Tive um problema' })).toBeNull();
   });
 });
 

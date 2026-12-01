@@ -69,6 +69,9 @@ export function detail(overrides: Partial<OrderDetail> = {}): OrderDetail {
         createdAt: '2026-11-30T08:40:00Z',
       },
     ],
+    review: null,
+    reviewDeadline: null,
+    reportDeadline: null,
     events: [
       { type: 'created', actorRole: 'buyer', createdAt: '2026-11-30T08:12:00Z' },
       { type: 'accepted', actorRole: 'seller', createdAt: '2026-11-30T08:38:00Z' },
@@ -104,6 +107,7 @@ export function summary(overrides: Partial<OrderSummary> = {}): OrderSummary {
     room: null,
     meetingPoint: 'Cantina',
     needsAction: true,
+    canReview: false,
     createdAt: '2026-11-30T08:12:00Z',
     checkoutGroupId: 'g1',
     ...overrides,

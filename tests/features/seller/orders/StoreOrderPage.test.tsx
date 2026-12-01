@@ -373,3 +373,72 @@ describe('StoreOrderPage · em curso (V09, V09b, V09c)', () => {
     expect(api.getOrderContacts).not.toHaveBeenCalled();
   });
 });
+
+describe('StoreOrderPage · denunciar o comprador e avaliação recebida (V09d)', () => {
+  const future = new Date(NOW.getTime() + 20 * 86_400_000).toISOString();
+  const past = new Date(NOW.getTime() - 60_000).toISOString();
+  const done = {
+    status: 'completed' as const,
+    readyAt: '2026-11-30T09:00:00Z',
+    deliveredAt: '2026-11-30T09:10:00Z',
+    completedAt: '2026-11-30T09:20:00Z',
+    completedBy: 'buyer' as const,
+  };
+
+  it('aceite: «Denunciar o comprador» abre a folha com os motivos do vendedor', async () => {
+    api.getStoreOrder.mockResolvedValue(acceptedOrder());
+    const user = userEvent.setup();
+    mount('E2K9M4');
+    await user.click(await screen.findByRole('button', { name: 'Denunciar o comprador' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Denunciar o comprador' });
+    expect(
+      within(dialog)
+        .getAllByRole('radio')
+        .map((r) => r.textContent),
+    ).toEqual(['Não apareceu na entrega', 'Comportamento ofensivo', 'Outro']);
+  });
+
+  it('pedido novo (ainda não aceite) não tem «Denunciar o comprador»', async () => {
+    mount();
+    expect(await screen.findByRole('button', { name: 'Aceitar pedido' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Denunciar o comprador' })).toBeNull();
+  });
+
+  it('concluído com avaliação: mostra-a e mantém «Denunciar o comprador» no prazo', async () => {
+    api.getStoreOrder.mockResolvedValue(
+      acceptedOrder({
+        ...done,
+        reportDeadline: future,
+        review: { rating: 4, comment: 'Bolo bom.', createdAt: '2026-11-30T09:40:00Z' },
+      }),
+    );
+    mount('E2K9M4');
+    const card = (await screen.findByRole('heading', { name: 'Avaliação recebida' })).closest(
+      'section',
+    )!;
+    expect(within(card).getByText('4 de 5 · Bom')).toBeInTheDocument();
+    expect(within(card).getByText('Bolo bom.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Denunciar o comprador' })).toBeInTheDocument();
+  });
+
+  it('concluído há mais de 30 dias: sem «Denunciar o comprador»', async () => {
+    api.getStoreOrder.mockResolvedValue(acceptedOrder({ ...done, reportDeadline: past }));
+    mount('E2K9M4');
+    await screen.findByRole('heading', { level: 2, name: 'Concluído' });
+    expect(screen.queryByRole('button', { name: 'Denunciar o comprador' })).toBeNull();
+  });
+
+  it('cancelado antes de aceitar: sem «Denunciar o comprador»', async () => {
+    api.getStoreOrder.mockResolvedValue(
+      pendingOrder({
+        status: 'cancelled',
+        cancelledAt: '2026-11-30T09:30:00Z',
+        cancelledBy: 'buyer',
+        reportDeadline: future,
+      }),
+    );
+    mount();
+    await screen.findByRole('heading', { level: 2, name: 'Cancelado' });
+    expect(screen.queryByRole('button', { name: 'Denunciar o comprador' })).toBeNull();
+  });
+});
