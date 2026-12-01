@@ -83,12 +83,11 @@ export function SellerCancelSheet({
           Usa isto só quando a entrega não aconteceu por causa do comprador. {buyerName} recebe um
           aviso e o stock volta para a loja.
         </SheetDescription>
-        <div className="flex flex-col gap-2">
+        <div ref={groupRef} className="flex flex-col gap-2">
           <p id={`${id}-legend`} className={`${labelClass} m-0`}>
             O que aconteceu?
           </p>
           <RadioGroup
-            ref={groupRef}
             aria-labelledby={`${id}-legend`}
             aria-describedby={missing ? `${id}-error` : undefined}
             aria-invalid={missing || undefined}

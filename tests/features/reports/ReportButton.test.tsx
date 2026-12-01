@@ -101,6 +101,7 @@ describe('ReportButton e ReportSheet (R01, R02)', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('radio', { name: 'Fora da validade ou estragado' }));
     await user.type(within(dialog).getByRole('textbox'), 'Data passada');
+    expect(within(dialog).getByText('12 de 500')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Enviar denúncia' }));
     expect(api.createReport).toHaveBeenCalledWith({
       kind: 'product',
