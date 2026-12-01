@@ -43,6 +43,8 @@ describe('listMyNotifications', () => {
       storeSlug: 'doces',
       forSeller: true,
       buyerDisplayName: 'Lia M.',
+      productId: null,
+      productName: null,
       readAt: null,
       createdAt: '2026-11-28T09:00:00+00:00',
     });

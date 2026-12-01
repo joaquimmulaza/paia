@@ -5,6 +5,7 @@ import { AppHeader } from '@/components/paia/AppHeader';
 import { PageShell } from '@/components/paia/PageShell';
 import { Button } from '@/components/ui/button';
 import { LoadError } from '@/features/catalog/components/LoadError';
+import { formatDateTime } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { cn } from '@/lib/utils';
 import {
@@ -18,7 +19,7 @@ import {
   TeamMessage,
 } from './components/seller-ui';
 import { StoreTag } from './components/StoreTag';
-import { useMyStore } from './queries';
+import { useMyStore, useMyStoreDecisions } from './queries';
 import type { MyStore } from './types';
 
 const leadClass = 'm-0 font-body text-body';
@@ -110,11 +111,56 @@ function Rejected({ store }: { store: MyStore }) {
   );
 }
 
+const SUSPENSION_LABEL = {
+  confirmed_reports: 'Denúncias confirmadas',
+  forbidden_products: 'Produtos não permitidos',
+  owner_request: 'Pedido do dono',
+  other: 'Outro',
+} as const;
+
+/** V03c: o motivo, a nota e a data da última suspensão (F4b1). */
 function Suspended({ store }: { store: MyStore }) {
+  const decisions = useMyStoreDecisions();
+  const last = decisions.data?.find((d) => d.decision === 'suspended');
   return (
-    <section aria-labelledby="estado-loja" className={cardClass}>
-      <CardTitle id="estado-loja" store={store} />
-      <p className={leadClass}>A tua loja está suspensa. Fala com a equipa do PAIÁ.</p>
-    </section>
+    <>
+      <section aria-labelledby="estado-loja" className={cardClass}>
+        <CardTitle id="estado-loja" store={store} />
+        <p className={leadClass}>
+          {last
+            ? `A tua loja está suspensa desde ${formatDateTime(last.createdAt)}. Não aparece no PAIÁ e não recebe pedidos novos.`
+            : 'A tua loja está suspensa. Não aparece no PAIÁ e não recebe pedidos novos.'}
+        </p>
+      </section>
+      {last && (last.suspensionReason || last.message) && (
+        <section aria-label="Motivo da suspensão" className={cardClass}>
+          {last.suspensionReason && (
+            <>
+              <h2 className="m-0 font-display text-label font-bold tracking-[0.08em] uppercase">
+                Motivo
+              </h2>
+              <p className={leadClass}>{SUSPENSION_LABEL[last.suspensionReason]}</p>
+            </>
+          )}
+          {last.message && (
+            <>
+              <h2 className="m-0 font-display text-label font-bold tracking-[0.08em] uppercase">
+                Nota da equipa
+              </h2>
+              <p className={cn(leadClass, 'whitespace-pre-line')}>{last.message}</p>
+            </>
+          )}
+        </section>
+      )}
+      <p className="m-0 rounded-md border-2 border-ink bg-info-tint px-3.5 py-3 font-body text-[14px] leading-5 text-ink">
+        Os pedidos que já tinhas aceitado continuam: entrega-os normalmente em «Pedidos».
+      </p>
+      <Button asChild variant="secondary" className="w-full">
+        <Link to="/vender/pedidos">Ver os pedidos</Link>
+      </Button>
+      <p className="m-0 font-body text-caption font-medium text-ink-muted">
+        Fala com a equipa do PAIÁ para reativar a loja.
+      </p>
+    </>
   );
 }

@@ -22,7 +22,6 @@ import {
 import { MESSAGES } from '@/lib/errors';
 import { RpcError } from '@/lib/rpc';
 import { useDocumentTitle } from '@/lib/use-document-title';
-import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { buyerActions } from './order-actions';
 import { useCreateReview } from './queries';
@@ -34,7 +33,9 @@ const PUBLISHED = 'Avaliação publicada. Obrigado!';
 export function ReviewPage() {
   const { codigo = '' } = useParams();
   const query = useMyOrder(codigo);
-  const now = useNow(30_000);
+  // O prazo avalia-se ao abrir: o formulário não desaparece enquanto se escreve; o servidor
+  // recusa com REVIEW_WINDOW_CLOSED se entretanto passar.
+  const [now] = useState(() => new Date());
   useDocumentTitle('Avaliar');
   const order = query.data;
 

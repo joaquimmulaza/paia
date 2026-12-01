@@ -164,3 +164,23 @@
 - Ruling: «Tive um problema» não aparece num pedido rejeitado (só entregue, e concluído ou cancelado há ≤ 30 dias) — custo: nenhum.
 - Ruling: a avaliação no pedido (comprador e vendedor) usa `OrderReviewCard`; o `ReviewCard` (com «Denunciar») fica para a loja — custo: nenhum.
 - Ruling: o seed tem duas avaliações na Mimos da Teresa (Kiko 5 com comentário, Rita 4 sem), criadas pelas funções do servidor; a média dessa loja passa a ser a real (4,5 · 2) — custo: o seed depende das assinaturas de `create_review` e do ciclo do pedido.
+
+### F4b1 · Moderação
+
+- Ruling: o `CHECK` das notificações compara `type::text` (os valores novos do enum não se usam como literais na mesma transação da migração) — custo: nenhum.
+- Ruling: `list_my_notifications` e `get_my_store_decisions` recriadas (drop + create) para trazer o produto e o motivo da suspensão — custo: mais duas funções a comparar no remoto.
+- Ruling: as três ações de moderação recusam a própria loja e os próprios produtos (`NOT_ALLOWED`), como o `admin_decide_store` — custo: um administrador que vende precisa de outro administrador.
+- Ruling: `admin_resolve_report` devolve quantas denúncias fecha e liga a ação nova à denúncia; as listas da administração devolvem até 50, sem cursor (como o A01) — custo: paginação se o piloto crescer.
+- Ruling: a moderação usa `exec`/`RpcError` (com o código) e o contexto de erros `'moderation'`; as chaves começam por `['me','admin','moderation', userId]` — custo: dois padrões de chamada na administração.
+- Ruling: o seed recalcula as médias das lojas no fim (só a Mimos da Teresa tem avaliações: 4,5 · 2) — custo: nenhum.
+- Ruling: o menu da administração tem Candidaturas, Lojas, Produtos, Denúncias (com o número de abertas) e Destaques; classes partilhadas em `admin-ui.ts`, rótulos em `moderation-labels.ts` — custo: nenhum.
+- Ruling: o V03c lê a última suspensão de `get_my_store_decisions` (com `suspension_reason`) — custo: nenhum.
+- Ruling: correções do F4a feitas no F4b1: `create_review` com `for no key update`; K05 avalia o prazo ao abrir; nome acessível «Denunciar a avaliação (há N dias)»; contador na folha «Denunciar»; foco no motivo em falta do `SellerCancelSheet` — custo: nenhum.
+- Ruling: `admin_resolve_report` liga à denúncia a última ação de moderação (`max(id)`) do alvo, e só se o alvo estava visível antes; ligar por `created_at = now()` apanharia ações anteriores da mesma transação — custo: se houver duas ações no mesmo alvo e na mesma chamada, só a última fica ligada.
+- Ruling (revisão final do F4b1): `admin_resolve_report` recusa (`NOT_ALLOWED`) denúncias sobre a loja do próprio administrador ou sobre ele, como as `admin_moderate_*` e a suspensão — custo: com um só administrador dono de loja, as denúncias dessa loja esperam por outro administrador.
+- Ruling (revisão final do F4b1): ao resolver por suspensão, as denúncias fecham primeiro com a nota interna e só depois a loja é suspensa (a suspensão fecha as restantes sem nota) — custo: nenhum.
+- Ruling (revisão final do F4b1): ocultar o que já está oculto é idempotente e não pede motivo; no A04, «Ocultar» num alvo já oculto mostra «Já está oculto. Resolver só fecha as denúncias.» e não pede o motivo — custo: nenhum.
+- Ruling (revisão final do F4b1): `admin_moderate_product` e `admin_moderate_review` verificam se quem chama é administrador antes de validar os textos — custo: nenhum.
+- Ruling (responsável, 2026-12-01): um produto com ações de moderação, tal como com pedidos ou denúncias, não se apaga; o trigger `prevent_delete_ordered_product` devolve `PRODUCT_HAS_ORDERS` («Este produto já não se pode apagar. Oculta-o.») e o histórico fica — custo: o vendedor só pode despublicar esses produtos.
+- Ruling (revisão do Graphify no PR #8): antes dos CHECKs novos, a migração do F4b1 dá `resolution_code = 'no_action'` às denúncias já resolvidas e `suspension_reason = 'other'` às suspensões antigas, para não falhar no remoto se houver linhas feitas fora da aplicação — custo: essas linhas antigas ficam com um código genérico.
+- Ruling (revisão do Graphify no PR #8): `admin_resolve_report` tranca primeiro o alvo (produto, avaliação, loja ou pedido) e só depois a denúncia, a mesma ordem de `admin_moderate_*` e da suspensão; duas decisões sobre o mesmo alvo esperam uma pela outra e a segunda recebe `ALREADY_DECIDED` em vez de um deadlock (verificado com sessões concorrentes) — custo: decisões sobre o mesmo alvo ficam em série.

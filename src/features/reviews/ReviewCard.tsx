@@ -39,7 +39,7 @@ export function ReviewCard({ review, now, reportId, isMine = false, articleRef }
             kind="review"
             id={reportId}
             label="Denunciar"
-            ariaLabel={`Denunciar a avaliação de ${ago}`}
+            ariaLabel={`Denunciar a avaliação (${ago})`}
             target={`«${review.comment ?? ''}» · ${review.rating} de 5`}
           />
         )

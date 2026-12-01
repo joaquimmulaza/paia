@@ -74,13 +74,37 @@ describe('StoreStatusPage (V03)', () => {
     );
   });
 
-  it('suspensa: mostra o aviso, sem ação', async () => {
+  it('suspensa: mostra o motivo, a nota e a data da última suspensão (V03c)', async () => {
     sellerApi.getMyStore.mockResolvedValue(makeStore({ kind: 'suspended', status: 'suspended' }));
+    sellerApi.getMyStoreDecisions.mockResolvedValue([
+      {
+        decision: 'suspended',
+        message: 'Recebemos duas denúncias. Fala connosco para reativar.',
+        createdAt: '2026-11-30T17:40:00Z',
+        suspensionReason: 'confirmed_reports',
+      },
+      {
+        decision: 'approved',
+        message: null,
+        createdAt: '2026-11-20T10:00:00Z',
+        suspensionReason: null,
+      },
+    ]);
     mount('/vender/estado');
     expect(
-      await screen.findByText('A tua loja está suspensa. Fala com a equipa do PAIÁ.'),
+      await screen.findByText(/A tua loja está suspensa desde 30\/11\/26, 18:40\./),
     ).toBeInTheDocument();
     expect(screen.getByText('Suspensa')).toBeInTheDocument();
+    expect(await screen.findByText('Denúncias confirmadas')).toBeInTheDocument();
+    expect(
+      screen.getByText('Recebemos duas denúncias. Fala connosco para reativar.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Os pedidos que já tinhas aceitado continuam/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver os pedidos' })).toHaveAttribute(
+      'href',
+      '/vender/pedidos',
+    );
+    expect(screen.getByText('Fala com a equipa do PAIÁ para reativar a loja.')).toBeInTheDocument();
   });
 
   it.each([

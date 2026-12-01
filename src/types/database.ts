@@ -175,16 +175,48 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"notifications": {
+                },"moderation_actions": {
                   Row: {
-                    "created_at": string,"id": string,"order_id": string | null,"read_at": string | null,"store_id": string | null,"type": Database["public"]['Enums']["notification_type"],"user_id": string
+                    "action": Database["public"]['Enums']["moderation_action"],"admin_id": string,"created_at": string,"id": number,"note": string | null,"product_id": string | null,"reason": string | null,"report_id": string | null,"review_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"order_id"?: string | null,"read_at"?: string | null,"store_id"?: string | null,"type": Database["public"]['Enums']["notification_type"],"user_id": string
+                    "action": Database["public"]['Enums']["moderation_action"],"admin_id": string,"created_at"?: string,"id"?: never,"note"?: string | null,"product_id"?: string | null,"reason"?: string | null,"report_id"?: string | null,"review_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"order_id"?: string | null,"read_at"?: string | null,"store_id"?: string | null,"type"?: Database["public"]['Enums']["notification_type"],"user_id"?: string
+                    "action"?: Database["public"]['Enums']["moderation_action"],"admin_id"?: string,"created_at"?: string,"id"?: never,"note"?: string | null,"product_id"?: string | null,"reason"?: string | null,"report_id"?: string | null,"review_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "moderation_actions_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "moderation_actions_report_id_fkey"
+      columns: ["report_id"]
+isOneToOne: false
+      referencedRelation: "reports"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "moderation_actions_review_id_fkey"
+      columns: ["review_id"]
+isOneToOne: false
+      referencedRelation: "reviews"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications": {
+                  Row: {
+                    "created_at": string,"id": string,"order_id": string | null,"product_id": string | null,"read_at": string | null,"store_id": string | null,"type": Database["public"]['Enums']["notification_type"],"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null,"store_id"?: string | null,"type": Database["public"]['Enums']["notification_type"],"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"read_at"?: string | null,"store_id"?: string | null,"type"?: Database["public"]['Enums']["notification_type"],"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -192,6 +224,12 @@ isOneToOne: false
       columns: ["order_id"]
 isOneToOne: false
       referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "notifications_store_id_fkey"
@@ -373,14 +411,14 @@ isOneToOne: false
                   ]
                 },"reports": {
                   Row: {
-                    "created_at": string,"description": string | null,"id": string,"order_id": string | null,"product_id": string | null,"reason": Database["public"]['Enums']["report_reason"],"reported_user_id": string | null,"reporter_id": string,"resolution": string | null,"resolved_at": string | null,"resolved_by": string | null,"review_id": string | null,"status": Database["public"]['Enums']["report_status"],"store_id": string | null
+                    "created_at": string,"description": string | null,"id": string,"order_id": string | null,"product_id": string | null,"reason": Database["public"]['Enums']["report_reason"],"reported_user_id": string | null,"reporter_id": string,"resolution": string | null,"resolution_code": Database["public"]['Enums']["report_resolution"] | null,"resolved_at": string | null,"resolved_by": string | null,"review_id": string | null,"status": Database["public"]['Enums']["report_status"],"store_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string | null,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"reason": Database["public"]['Enums']["report_reason"],"reported_user_id"?: string | null,"reporter_id": string,"resolution"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"review_id"?: string | null,"status"?: Database["public"]['Enums']["report_status"],"store_id"?: string | null
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"reason": Database["public"]['Enums']["report_reason"],"reported_user_id"?: string | null,"reporter_id": string,"resolution"?: string | null,"resolution_code"?: Database["public"]['Enums']["report_resolution"] | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"review_id"?: string | null,"status"?: Database["public"]['Enums']["report_status"],"store_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string | null,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"reason"?: Database["public"]['Enums']["report_reason"],"reported_user_id"?: string | null,"reporter_id"?: string,"resolution"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"review_id"?: string | null,"status"?: Database["public"]['Enums']["report_status"],"store_id"?: string | null
+                    "created_at"?: string,"description"?: string | null,"id"?: string,"order_id"?: string | null,"product_id"?: string | null,"reason"?: Database["public"]['Enums']["report_reason"],"reported_user_id"?: string | null,"reporter_id"?: string,"resolution"?: string | null,"resolution_code"?: Database["public"]['Enums']["report_resolution"] | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"review_id"?: string | null,"status"?: Database["public"]['Enums']["report_status"],"store_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -461,14 +499,14 @@ isOneToOne: false
                   ]
                 },"store_decisions": {
                   Row: {
-                    "admin_id": string,"checklist": NonNullable<Json>,"created_at": string,"decision": Database["public"]['Enums']["store_decision"],"id": number,"message": string | null,"store_id": string
+                    "admin_id": string,"checklist": NonNullable<Json>,"created_at": string,"decision": Database["public"]['Enums']["store_decision"],"id": number,"message": string | null,"store_id": string,"suspension_reason": Database["public"]['Enums']["suspension_reason"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "admin_id": string,"checklist"?: NonNullable<Json>,"created_at"?: string,"decision": Database["public"]['Enums']["store_decision"],"id"?: never,"message"?: string | null,"store_id": string
+                    "admin_id": string,"checklist"?: NonNullable<Json>,"created_at"?: string,"decision": Database["public"]['Enums']["store_decision"],"id"?: never,"message"?: string | null,"store_id": string,"suspension_reason"?: Database["public"]['Enums']["suspension_reason"] | null
                   }
                   Update: {
-                    "admin_id"?: string,"checklist"?: NonNullable<Json>,"created_at"?: string,"decision"?: Database["public"]['Enums']["store_decision"],"id"?: never,"message"?: string | null,"store_id"?: string
+                    "admin_id"?: string,"checklist"?: NonNullable<Json>,"created_at"?: string,"decision"?: Database["public"]['Enums']["store_decision"],"id"?: never,"message"?: string | null,"store_id"?: string,"suspension_reason"?: Database["public"]['Enums']["suspension_reason"] | null
                   }
                   Relationships: [
                     {
@@ -537,15 +575,36 @@ isOneToOne: true
 "add_to_cart":
 { Args: { "p_product_id": string,"p_quantity"?: number }; Returns: number
                            },
+"admin_count_open_reports":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "admin_count_pending_stores":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "admin_decide_store":
 { Args: { "p_checklist": Json,"p_decision": Database["public"]['Enums']["store_decision"],"p_expected_submitted_at": string,"p_message": string,"p_store_id": string }; Returns: Database["public"]['Enums']["store_status"]
                            },
+"admin_get_report":
+{ Args: { "p_id": string }; Returns: Json
+                           },
 "admin_get_store_application":
 { Args: { "p_store_id": string }; Returns: {
               "category_name": string,"cover_path": string,"description": string,"id": string,"logo_path": string,"name": string,"owner_affiliation": Database["public"]['Enums']["affiliation"],"owner_created_at": string,"owner_name": string,"slug": string,"status": Database["public"]['Enums']["store_status"],"submitted_at": string
+            }[]
+                           },
+"admin_list_moderation_products":
+{ Args: { "p_filter": string,"p_q"?: string }; Returns: {
+              "id": string,"moderation_reason": string,"moderation_status": Database["public"]['Enums']["moderation_status"],"name": string,"open_reports": number,"price_kz": number,"store_name": string,"top_reason": Database["public"]['Enums']["report_reason"]
+            }[]
+                           },
+"admin_list_moderation_reviews":
+{ Args: { "p_filter": string }; Returns: {
+              "comment": string,"created_at": string,"id": string,"moderation_reason": string,"moderation_status": Database["public"]['Enums']["moderation_status"],"open_reports": number,"rating": number,"store_name": string
+            }[]
+                           },
+"admin_list_reports":
+{ Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_limit"?: number,"p_status": Database["public"]['Enums']["report_status"] }; Returns: {
+              "created_at": string,"id": string,"order_code": string,"reason": Database["public"]['Enums']["report_reason"],"resolution_code": Database["public"]['Enums']["report_resolution"],"resolved_at": string,"store_name": string,"target_kind": string,"target_label": string
             }[]
                            },
 "admin_list_store_applications":
@@ -563,17 +622,34 @@ isOneToOne: true
               "ends_at": string,"id": string,"is_active": boolean,"is_live": boolean,"note": string,"position": number,"source": Database["public"]['Enums']["feature_source"],"starts_at": string,"store_id": string,"store_name": string,"store_slug": string,"store_status": Database["public"]['Enums']["store_status"]
             }[]
                            },
+"admin_list_stores":
+{ Args: { "p_q"?: string,"p_status"?: Database["public"]['Enums']["store_status"] }; Returns: {
+              "id": string,"name": string,"open_reports": number,"orders_30d": number,"owner_name": string,"products_count": number,"slug": string,"status": Database["public"]['Enums']["store_status"]
+            }[]
+                           },
+"admin_moderate_product":
+{ Args: { "p_id": string,"p_note"?: string,"p_reason"?: string,"p_status": Database["public"]['Enums']["moderation_status"] }; Returns: undefined
+                           },
+"admin_moderate_review":
+{ Args: { "p_id": string,"p_note"?: string,"p_reason"?: string,"p_status": Database["public"]['Enums']["moderation_status"] }; Returns: undefined
+                           },
 "admin_remove_store_feature":
 { Args: { "p_id": string }; Returns: undefined
                            },
 "admin_reorder_store_features":
 { Args: { "p_ids": (string)[] }; Returns: undefined
                            },
+"admin_resolve_report":
+{ Args: { "p_id": string,"p_internal_note"?: string,"p_owner_reason"?: string,"p_resolution": Database["public"]['Enums']["report_resolution"],"p_suspension_reason"?: Database["public"]['Enums']["suspension_reason"] }; Returns: number
+                           },
 "admin_save_store_feature":
 { Args: { "p_ends_at": string,"p_id": string,"p_note": string,"p_position": number,"p_starts_at": string,"p_store_id": string }; Returns: string
                            },
 "admin_set_store_feature_active":
 { Args: { "p_active": boolean,"p_id": string }; Returns: undefined
+                           },
+"admin_set_store_suspension":
+{ Args: { "p_expected_status"?: Database["public"]['Enums']["store_status"],"p_note"?: string,"p_reason"?: Database["public"]['Enums']["suspension_reason"],"p_store_id": string,"p_suspended": boolean }; Returns: Database["public"]['Enums']["store_status"]
                            },
 "agree_location":
 { Args: { "p_expected_proposal_id": number,"p_order_id": string }; Returns: undefined
@@ -638,7 +714,7 @@ isOneToOne: true
                            },
 "get_my_store_decisions":
 { Args: Record<PropertyKey, never>; Returns: {
-              "created_at": string,"decision": Database["public"]['Enums']["store_decision"],"message": string
+              "created_at": string,"decision": Database["public"]['Enums']["store_decision"],"message": string,"suspension_reason": Database["public"]['Enums']["suspension_reason"]
             }[]
                            },
 "get_order_contacts":
@@ -669,7 +745,7 @@ isOneToOne: true
                            },
 "list_my_notifications":
 { Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_limit"?: number }; Returns: {
-              "buyer_display_name": string,"created_at": string,"for_seller": boolean,"id": string,"order_code": string,"order_id": string,"read_at": string,"store_id": string,"store_name": string,"store_slug": string,"type": Database["public"]['Enums']["notification_type"]
+              "buyer_display_name": string,"created_at": string,"for_seller": boolean,"id": string,"order_code": string,"order_id": string,"product_id": string,"product_name": string,"read_at": string,"store_id": string,"store_name": string,"store_slug": string,"type": Database["public"]['Enums']["notification_type"]
             }[]
                            },
 "list_my_orders":
@@ -738,7 +814,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "academic_option_kind": "course"|"curricular_year"|"shift"|"class_group","affiliation": "student"|"teacher"|"staff","agreement_status": "buyer_proposed"|"seller_counter"|"agreed","completed_by": "buyer"|"auto","delivery_mode": "classroom"|"meeting_point"|"arrange","feature_source": "admin"|"paid","moderation_status": "visible"|"hidden","notification_type": "order_new"|"order_accepted"|"order_rejected"|"order_cancelled"|"location_proposed"|"location_agreed"|"order_ready"|"order_delivered"|"order_completed"|"store_approved"|"store_rejected"|"review_received","order_actor": "buyer"|"seller"|"admin"|"system","order_party": "buyer"|"seller","order_status": "pending_seller"|"accepted"|"ready_for_handover"|"delivered"|"completed"|"rejected"|"cancelled","report_reason": "expired"|"forbidden_product"|"misleading"|"personal_contacts"|"forbidden_products"|"offensive"|"scam"|"not_received"|"different_item"|"quality"|"seller_behaviour"|"no_show"|"personal_data"|"off_topic"|"other","report_status": "open"|"resolved","seller_cancel_reason": "buyer_no_show"|"buyer_gave_up","store_decision": "approved"|"rejected"|"suspended"|"reactivated","store_status": "draft"|"pending_approval"|"approved"|"rejected"|"suspended"
+            "academic_option_kind": "course"|"curricular_year"|"shift"|"class_group","affiliation": "student"|"teacher"|"staff","agreement_status": "buyer_proposed"|"seller_counter"|"agreed","completed_by": "buyer"|"auto","delivery_mode": "classroom"|"meeting_point"|"arrange","feature_source": "admin"|"paid","moderation_action": "hide"|"show","moderation_status": "visible"|"hidden","notification_type": "order_new"|"order_accepted"|"order_rejected"|"order_cancelled"|"location_proposed"|"location_agreed"|"order_ready"|"order_delivered"|"order_completed"|"store_approved"|"store_rejected"|"review_received"|"product_hidden"|"product_shown"|"store_suspended"|"store_reactivated"|"report_resolved","order_actor": "buyer"|"seller"|"admin"|"system","order_party": "buyer"|"seller","order_status": "pending_seller"|"accepted"|"ready_for_handover"|"delivered"|"completed"|"rejected"|"cancelled","report_reason": "expired"|"forbidden_product"|"misleading"|"personal_contacts"|"forbidden_products"|"offensive"|"scam"|"not_received"|"different_item"|"quality"|"seller_behaviour"|"no_show"|"personal_data"|"off_topic"|"other","report_resolution": "hidden"|"suspended"|"warning"|"no_action","report_status": "open"|"resolved","seller_cancel_reason": "buyer_no_show"|"buyer_gave_up","store_decision": "approved"|"rejected"|"suspended"|"reactivated","store_status": "draft"|"pending_approval"|"approved"|"rejected"|"suspended","suspension_reason": "confirmed_reports"|"forbidden_products"|"owner_request"|"other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -858,7 +934,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "academic_option_kind": ["course", "curricular_year", "shift", "class_group"],"affiliation": ["student", "teacher", "staff"],"agreement_status": ["buyer_proposed", "seller_counter", "agreed"],"completed_by": ["buyer", "auto"],"delivery_mode": ["classroom", "meeting_point", "arrange"],"feature_source": ["admin", "paid"],"moderation_status": ["visible", "hidden"],"notification_type": ["order_new", "order_accepted", "order_rejected", "order_cancelled", "location_proposed", "location_agreed", "order_ready", "order_delivered", "order_completed", "store_approved", "store_rejected", "review_received"],"order_actor": ["buyer", "seller", "admin", "system"],"order_party": ["buyer", "seller"],"order_status": ["pending_seller", "accepted", "ready_for_handover", "delivered", "completed", "rejected", "cancelled"],"report_reason": ["expired", "forbidden_product", "misleading", "personal_contacts", "forbidden_products", "offensive", "scam", "not_received", "different_item", "quality", "seller_behaviour", "no_show", "personal_data", "off_topic", "other"],"report_status": ["open", "resolved"],"seller_cancel_reason": ["buyer_no_show", "buyer_gave_up"],"store_decision": ["approved", "rejected", "suspended", "reactivated"],"store_status": ["draft", "pending_approval", "approved", "rejected", "suspended"]
+            "academic_option_kind": ["course", "curricular_year", "shift", "class_group"],"affiliation": ["student", "teacher", "staff"],"agreement_status": ["buyer_proposed", "seller_counter", "agreed"],"completed_by": ["buyer", "auto"],"delivery_mode": ["classroom", "meeting_point", "arrange"],"feature_source": ["admin", "paid"],"moderation_action": ["hide", "show"],"moderation_status": ["visible", "hidden"],"notification_type": ["order_new", "order_accepted", "order_rejected", "order_cancelled", "location_proposed", "location_agreed", "order_ready", "order_delivered", "order_completed", "store_approved", "store_rejected", "review_received", "product_hidden", "product_shown", "store_suspended", "store_reactivated", "report_resolved"],"order_actor": ["buyer", "seller", "admin", "system"],"order_party": ["buyer", "seller"],"order_status": ["pending_seller", "accepted", "ready_for_handover", "delivered", "completed", "rejected", "cancelled"],"report_reason": ["expired", "forbidden_product", "misleading", "personal_contacts", "forbidden_products", "offensive", "scam", "not_received", "different_item", "quality", "seller_behaviour", "no_show", "personal_data", "off_topic", "other"],"report_resolution": ["hidden", "suspended", "warning", "no_action"],"report_status": ["open", "resolved"],"seller_cancel_reason": ["buyer_no_show", "buyer_gave_up"],"store_decision": ["approved", "rejected", "suspended", "reactivated"],"store_status": ["draft", "pending_approval", "approved", "rejected", "suspended"],"suspension_reason": ["confirmed_reports", "forbidden_products", "owner_request", "other"]
           }
         }
 } as const

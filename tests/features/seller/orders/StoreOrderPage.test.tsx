@@ -331,6 +331,7 @@ describe('StoreOrderPage · em curso (V09, V09b, V09c)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Cancelar o pedido?' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar pedido' }));
     expect(within(dialog).getByText(MESSAGES.reasonRequired)).toBeVisible();
+    expect(within(dialog).getAllByRole('radio')[0]).toHaveFocus();
     expect(api.cancelOrderAsSeller).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('radio', { name: /Marta S\. não apareceu/ }));

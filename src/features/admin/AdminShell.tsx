@@ -8,12 +8,16 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { cn, focusRing } from '@/lib/utils';
 import { countPendingApplications } from './applications-api';
+import { useOpenReportsCount } from './moderation-queries';
 import { adminKeys } from './queries';
 
-export type AdminSection = 'candidaturas' | 'destaques';
+export type AdminSection = 'candidaturas' | 'lojas' | 'produtos' | 'denuncias' | 'destaques';
 
 const ITEMS: { id: AdminSection; label: string; to: string }[] = [
   { id: 'candidaturas', label: 'Candidaturas', to: '/admin/candidaturas' },
+  { id: 'lojas', label: 'Lojas', to: '/admin/lojas' },
+  { id: 'produtos', label: 'Produtos', to: '/admin/produtos' },
+  { id: 'denuncias', label: 'Denúncias', to: '/admin/denuncias' },
   { id: 'destaques', label: 'Destaques', to: '/admin/destaques' },
 ];
 
@@ -28,6 +32,11 @@ export function usePendingCount() {
 
 export function AdminShell({ active, children }: { active: AdminSection; children: ReactNode }) {
   const pending = usePendingCount().data ?? 0;
+  const openReports = useOpenReportsCount().data ?? 0;
+  const counts: Partial<Record<AdminSection, { n: number; sr: string }>> = {
+    candidaturas: { n: pending, sr: 'por analisar' },
+    denuncias: { n: openReports, sr: openReports === 1 ? 'aberta' : 'abertas' },
+  };
   return (
     <div className="flex min-h-dvh flex-wrap bg-paper font-body text-[15px] leading-[22px] text-ink">
       <nav
@@ -56,7 +65,7 @@ export function AdminShell({ active, children }: { active: AdminSection; childre
             )}
           >
             {item.label}
-            {item.id === 'candidaturas' && pending > 0 && (
+            {(counts[item.id]?.n ?? 0) > 0 && (
               // p-count: sem contador quando não há nada por analisar (A01b). O número visível
               // fica escondido do leitor de ecrã, que ouve «3 por analisar».
               <>
@@ -64,9 +73,9 @@ export function AdminShell({ active, children }: { active: AdminSection; childre
                   aria-hidden="true"
                   className="inline-flex h-5.5 min-w-5.5 items-center justify-center rounded-full border-2 border-ink bg-brand px-1.5 font-display text-tag leading-none font-bold text-ink"
                 >
-                  {pending}
+                  {counts[item.id]?.n}
                 </span>
-                <span className="sr-only">, {pending} por analisar</span>
+                <span className="sr-only">{`, ${counts[item.id]?.n} ${counts[item.id]?.sr}`}</span>
               </>
             )}
           </Link>

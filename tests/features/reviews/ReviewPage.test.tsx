@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
@@ -157,6 +157,21 @@ describe('ReviewPage (K05, K05b)', () => {
       'href',
       '/pedidos/A3F2K9',
     );
+  });
+
+  it('o prazo avalia-se ao abrir: passar o prazo enquanto se escreve não tira o formulário', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(NOW);
+    orders.getMyOrder.mockResolvedValue(
+      completed({ reviewDeadline: new Date(NOW.getTime() + 60_000).toISOString() }),
+    );
+    renderReview();
+    expect(await screen.findByRole('button', { name: 'Publicar avaliação' })).toBeInTheDocument();
+    vi.setSystemTime(new Date(NOW.getTime() + 120_000));
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(screen.getByRole('button', { name: 'Publicar avaliação' })).toBeInTheDocument();
   });
 
   it('pedido ainda não concluído: sem formulário', async () => {

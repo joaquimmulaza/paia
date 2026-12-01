@@ -88,3 +88,13 @@
 - Textos: o nome acessível do «Denunciar» numa avaliação («Denunciar a avaliação de há 2 dias») e um contador ao vivo dos 500 caracteres na folha «Denunciar».
 - Seed: Doces da Ana, Salgados do Bloco, Gelados Fresquinhos e Acessórios do Kiko têm médias ilustrativas sem avaliações; recalcular as lojas no fim do seed ou pôr a zero (só local).
 - Do F3: o `SellerCancelSheet` passa `ref` ao `RadioGroup`, que não a reencaminha (React 18); o foco no motivo em falta não acontece.
+
+### Do F4b1
+
+- No Chromium, o nome acessível das entradas do menu da administração com contador tem um espaço antes da vírgula («Denúncias , 1 aberta»), por causa das `span` `inline-flex` (já acontecia em «Candidaturas» desde o F2). Os leitores de ecrã leem bem; corrigir quando se mexer no menu.
+- As listas da administração (lojas, produtos, avaliações) mostram até 50 linhas, sem paginação.
+- ~~Apagar produtos com denúncias ou moderação~~: decidido e feito (ver `docs/estado/decisoes.md`).
+- Revisão final do F4b1, adiados:
+  - `admin_moderate_product`/`_review` sem `expected_status` (com uma lista desatualizada, um administrador pode desfazer sem aviso a ocultação de outro);
+  - `REASON_REQUIRED` na suspensão mostra o texto do motivo escrito (só aparece numa corrida, porque o cliente valida antes);
+  - a pesquisa da administração não escapa `%` nem `_` no `LIKE`.

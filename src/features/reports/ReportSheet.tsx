@@ -168,11 +168,14 @@ export function ReportSheet({
               if (descError) setMissing(null);
             }}
             aria-invalid={descError || undefined}
-            aria-describedby={cn(descError && `${uid}-text-error`, `${uid}-hint`)}
+            aria-describedby={cn(descError && `${uid}-text-error`, `${uid}-count`, `${uid}-hint`)}
           />
           {descError && (
             <FieldError id={`${uid}-text-error`}>{MESSAGES.descriptionRequired}</FieldError>
           )}
+          <p id={`${uid}-count`} className={hintClass}>
+            {text.length} de {DESCRIPTION_MAX}
+          </p>
           <p id={`${uid}-hint`} className={hintClass}>
             Até 500 caracteres. Só a equipa do PAIÁ lê a denúncia.
           </p>

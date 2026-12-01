@@ -174,3 +174,18 @@ describe('códigos das avaliações e das denúncias (F4a)', () => {
     expect(translateDbError('RATE_LIMITED')).toBe(MESSAGES.rateLimited);
   });
 });
+
+describe('códigos da moderação (F4b1)', () => {
+  it.each([
+    ['INVALID_RESOLUTION', MESSAGES.generic],
+    ['NOTE_REQUIRED', MESSAGES.noteRequired],
+    ['REASON_REQUIRED', MESSAGES.reasonRequired],
+  ])('translateDbError(%s)', (code, expected) => {
+    expect(translateDbError(code)).toBe(expected);
+  });
+
+  it('na moderação, ALREADY_DECIDED diz que alguém já decidiu', () => {
+    expect(translateDbError('ALREADY_DECIDED', 'moderation')).toBe(MESSAGES.reportAlreadyDecided);
+    expect(translateDbError('ALREADY_DECIDED')).toBe(MESSAGES.alreadyDecided);
+  });
+});

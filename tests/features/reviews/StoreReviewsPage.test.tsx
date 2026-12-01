@@ -85,7 +85,7 @@ describe('StoreReviewsSection (C04b)', () => {
     expect(within(items[0]!).getByText('Comentário 0')).toBeInTheDocument();
     expect(within(items[0]!).getByText('há 3 dias')).toBeInTheDocument();
     expect(
-      within(items[0]!).getByRole('button', { name: /Denunciar a avaliação/ }),
+      within(items[0]!).getByRole('button', { name: 'Denunciar a avaliação (há 3 dias)' }),
     ).toBeInTheDocument();
     expect(within(items[1]!).queryByRole('button', { name: /Denunciar/ })).toBeNull();
     expect(within(items[1]!).getByText('A tua avaliação')).toBeInTheDocument();

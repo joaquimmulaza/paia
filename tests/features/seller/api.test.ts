@@ -237,6 +237,13 @@ describe('getMyStoreDecisions', () => {
           decision: 'rejected',
           message: 'Falta o logótipo.',
           created_at: '2026-11-28T10:00:00+00:00',
+          suspension_reason: null,
+        },
+        {
+          decision: 'suspended',
+          message: 'Fala connosco.',
+          created_at: '2026-11-29T10:00:00+00:00',
+          suspension_reason: 'confirmed_reports',
         },
       ],
       error: null,
@@ -246,6 +253,13 @@ describe('getMyStoreDecisions', () => {
         decision: 'rejected',
         message: 'Falta o logótipo.',
         createdAt: '2026-11-28T10:00:00+00:00',
+        suspensionReason: null,
+      },
+      {
+        decision: 'suspended',
+        message: 'Fala connosco.',
+        createdAt: '2026-11-29T10:00:00+00:00',
+        suspensionReason: 'confirmed_reports',
       },
     ]);
     expect(mocks.rpc).toHaveBeenCalledWith('get_my_store_decisions');
