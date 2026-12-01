@@ -1,7 +1,8 @@
 // Suporte (A06). As funções da base verificam `is_admin` e nunca devolvem contactos nas listas;
 // os contactos só com motivo, e cada chamada fica registada. Os erros usam os textos do suporte.
 import { toOrder, type OrderJson } from '@/features/orders/api';
-import { exec, rows } from '@/lib/rpc';
+import { MESSAGES } from '@/lib/errors';
+import { exec, RpcError, rows } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type {
   AccessEntry,
@@ -87,6 +88,7 @@ export async function searchUsers(q: string): Promise<SupportUser[]> {
 export async function getSupportUser(id: string): Promise<SupportUser> {
   const data = await run(() => supabase.rpc('admin_get_user', { p_user_id: id }));
   const r = rows<UserRow & { created_at: string }>(data)[0];
+  if (!r) throw new RpcError(MESSAGES.generic, 'NOT_FOUND');
   return {
     id: r.id,
     shortName: r.short_name,

@@ -102,8 +102,11 @@ export function CategoriesPage() {
     const ids = items.map((c) => c.id);
     const i = ids.indexOf(category.id);
     const j = dir === 'up' ? i - 1 : i + 1;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
+    const a = ids[i];
+    const b = ids[j];
+    if (a === undefined || b === undefined) return;
+    ids[i] = b;
+    ids[j] = a;
     setRefocus({ id: category.id, dir });
     void run(() => reorderCategories(ids), 'Guardámos a ordem.');
   }

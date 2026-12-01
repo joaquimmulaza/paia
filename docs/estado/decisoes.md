@@ -186,3 +186,14 @@
 - Ruling (revisão do Graphify no PR #8): `admin_resolve_report` tranca primeiro o alvo (produto, avaliação, loja ou pedido) e só depois a denúncia, a mesma ordem de `admin_moderate_*` e da suspensão; duas decisões sobre o mesmo alvo esperam uma pela outra e a segunda recebe `ALREADY_DECIDED` em vez de um deadlock (verificado com sessões concorrentes) — custo: decisões sobre o mesmo alvo ficam em série.
 - Ruling (incidente de 2026-12-01): a Vercel publica `main` a cada merge, por isso as migrações de uma fase aplicam-se no remoto (com autorização do responsável) logo a seguir ao merge, e o PR diz-o; até lá, a produção corre código novo sobre a base antiga — custo: uns minutos de funcionalidades novas com erro entre o merge e a migração.
 - Ruling (responsável, 2026-12-01): a moderação de produtos e avaliações parte das denúncias («Com denúncias» por omissão), mas também se oculta sem denúncia («Todos»); não há aprovação produto a produto. O vazio de «Com denúncias» leva a «Todos» (A03c) em vez de mudar o filtro sozinho — custo: um clique a mais quando não há denúncias.
+
+### F4b2 · Gestão e suporte
+
+- Ruling: os motivos da equipa (cancelar e ver contactos) são normalizados e têm 5 a 280 caracteres (`private.team_reason`) — custo: nenhum.
+- Ruling: uma categoria com nome vazio dá `NAME_REQUIRED`; um nome sem letras nem números gera o slug `categoria`; as escritas de categorias são serializadas com um advisory lock — custo: nenhum.
+- Ruling: a pesquisa de pedidos devolve vazio para o que não é um prefixo de código; a de pessoas exige 2 caracteres (`INVALID_FILTER`) — custo: nenhum.
+- Ruling: a página do vendedor continua sem histórico (desde o F3); o V09e mostra o estado e o motivo e o histórico «A equipa do PAIÁ cancelou o pedido.» fica no comprador — custo: o vendedor vê a hora só na notificação.
+- Ruling: o aviso de pedido mudado no suporte é fixo, sem o «[o que mudou]» do X06; o detalhe relido mostra o estado novo — custo: um texto menos específico.
+- Ruling: no formulário do produto, uma categoria escondida aparece como «Categoria atual (escondida pela equipa)» e continua escolhida — custo: um texto fora do X06.
+- Ruling: o detalhe do pedido no suporte liga ao comprador e a «dono da loja» (sem o nome do dono) — custo: um clique.
+- Ruling: `admin_get_user(p_user_id)` abre uma pessoa pelo endereço a partir de um pedido (sem contactos) — custo: uma função a mais.
