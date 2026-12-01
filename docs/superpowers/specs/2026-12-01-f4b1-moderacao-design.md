@@ -1,6 +1,6 @@
 # F4b1 · Moderação: desenho
 
-> Data: 2026-12-01. Estado: **à espera de aprovação do responsável**.
+> Data: 2026-12-01. Estado: **aprovado pelo responsável em 2026-12-01**, com as respostas à revisão do desenho incluídas.
 > Fontes: `context.md` §8, §9 e §17; desenho técnico (`2026-11-25-paia-desenho-tecnico.md`) §6, §8, §9 e §12; desenho do F4a (`2026-12-01-f4a-avaliacoes-denuncias-design.md`); `docs/estado/pendentes.md` («Do F4a»); conversa com o responsável em 2026-12-01.
 > Ecrãs: canvas https://claude.ai/artifact/A7SP9jQzLiYYApzrY2Y6Sy, «Lote 4 · Administração» (A02 Lojas, A03 Produtos, A04 Denúncias). As peças em falta (secção 6) são desenhadas no canvas antes de serem construídas.
 > O F4b divide-se em duas partes, por decisão do responsável (2026-12-01): **F4b1 · Moderação** (este documento) e **F4b2 · Gestão e suporte** (A05 Categorias, A06 Utilizadores e pedidos, `admin_cancel_order`, `admin_get_user_support` com `admin_access_log`).

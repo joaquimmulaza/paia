@@ -12,7 +12,8 @@
 - **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
 - **F4a em `main` (PR #7, `d298d35`)**; a migração do F4a ainda **não** está no remoto (vai com a do F4b1, com autorização).
 - **F4b em duas partes** (decisão do responsável, 2026-12-01): F4b1 · Moderação (A02, A03, A04) e F4b2 · Gestão e suporte (A05, A06, cancelar pedidos, dados pessoais com motivo).
-- **Tarefa seguinte:** o responsável aprova o spec do F4b1 (`docs/superpowers/specs/2026-12-01-f4b1-moderacao-design.md`); depois, o plano.
+- **F4b1:** spec aprovado pelo responsável (2026-12-01); plano `docs/superpowers/plans/2026-12-01-f4b1-moderacao.md` (10 tarefas), à espera de revisão do responsável. Execução nativa com revisão final.
+- **Tarefa seguinte:** Tasks 2–5 do plano do F4b1 (servidor e dados) e depois a Task 1 (desenhos do Lote 8), como no F4a.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
