@@ -177,3 +177,7 @@
 - Ruling: o V03c lê a última suspensão de `get_my_store_decisions` (com `suspension_reason`) — custo: nenhum.
 - Ruling: correções do F4a feitas no F4b1: `create_review` com `for no key update`; K05 avalia o prazo ao abrir; nome acessível «Denunciar a avaliação (há N dias)»; contador na folha «Denunciar»; foco no motivo em falta do `SellerCancelSheet` — custo: nenhum.
 - Ruling: `admin_resolve_report` liga à denúncia a última ação de moderação (`max(id)`) do alvo, e só se o alvo estava visível antes; ligar por `created_at = now()` apanharia ações anteriores da mesma transação — custo: se houver duas ações no mesmo alvo e na mesma chamada, só a última fica ligada.
+- Ruling (revisão final do F4b1): `admin_resolve_report` recusa (`NOT_ALLOWED`) denúncias sobre a loja do próprio administrador ou sobre ele, como as `admin_moderate_*` e a suspensão — custo: com um só administrador dono de loja, as denúncias dessa loja esperam por outro administrador.
+- Ruling (revisão final do F4b1): ao resolver por suspensão, as denúncias fecham primeiro com a nota interna e só depois a loja é suspensa (a suspensão fecha as restantes sem nota) — custo: nenhum.
+- Ruling (revisão final do F4b1): ocultar o que já está oculto é idempotente e não pede motivo; no A04, «Ocultar» num alvo já oculto mostra «Já está oculto. Resolver só fecha as denúncias.» e não pede o motivo — custo: nenhum.
+- Ruling (revisão final do F4b1): `admin_moderate_product` e `admin_moderate_review` verificam se quem chama é administrador antes de validar os textos — custo: nenhum.

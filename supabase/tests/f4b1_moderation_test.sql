@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(103);
+select plan(111);
 
 -- Os testes não dependem do seed (o rollback final repõe-no).
 delete from public.reports;
@@ -474,18 +474,62 @@ select is((select count(*)::integer from public.notifications where user_id = '4
 
 select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
 set local role authenticated;
-select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000017', 'suspended', null, 'confirmed_reports', null),
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000017', 'suspended', null, 'confirmed_reports', 'Nota interna X'),
   1, '(c) suspender a loja a partir da denúncia');
 select is(public.admin_count_open_reports(), 2, '(c) ficam 2 abertas');
 select is((select count(*)::integer from public.admin_list_reports('resolved')), 10, '(c) resolvidas (5 das secções a e b, 5 desta)');
 reset role;
 select is((select status::text from public.stores where id = '4b000000-0000-0000-0000-000000000001'), 'suspended', '(c) a loja ficou suspensa');
+select is((select resolution from public.reports where id = '4e000000-0000-0000-0000-000000000017'), 'Nota interna X',
+  '(c) a nota interna fica na denúncia resolvida por suspensão');
 
 -- O dono lê o motivo da suspensão.
 select pg_temp.as_user('40000000-0000-0000-0000-000000000001');
 set local role authenticated;
 select is((select suspension_reason::text from public.get_my_store_decisions() limit 1), 'confirmed_reports',
   '(c) o dono vê o motivo da suspensão');
+reset role;
+
+-- ===========================================================================
+-- (d) Correções da revisão final.
+-- ===========================================================================
+-- Quem não é administrador recebe NOT_ALLOWED antes de qualquer validação do texto.
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000003', 'hidden', repeat('x', 400)) $$,
+  'P0001', 'NOT_ALLOWED', '(d) produto: NOT_ALLOWED antes de INVALID_TEXT');
+select throws_ok($$ select public.admin_moderate_review('4d000000-0000-0000-0000-000000000001', 'hidden', repeat('x', 400)) $$,
+  'P0001', 'NOT_ALLOWED', '(d) avaliação: NOT_ALLOWED antes de INVALID_TEXT');
+reset role;
+
+-- Um administrador não decide denúncias sobre a própria loja nem sobre si.
+insert into public.admin_users (user_id)
+values ('40000000-0000-0000-0000-000000000001'), ('40000000-0000-0000-0000-000000000003');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000015', 'no_action', null, null, 'x') $$,
+  'P0001', 'NOT_ALLOWED', '(d) o dono da loja não arquiva uma denúncia ligada à sua loja');
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000013', 'no_action', null, null, 'x') $$,
+  'P0001', 'NOT_ALLOWED', '(d) nem uma denúncia de avaliação da sua loja');
+reset role;
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select public.admin_resolve_report('4e000000-0000-0000-0000-000000000015', 'warning', null, null, 'x') $$,
+  'P0001', 'NOT_ALLOWED', '(d) a pessoa denunciada não decide a denúncia sobre si');
+reset role;
+delete from public.admin_users
+ where user_id in ('40000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003');
+
+-- Ocultar o que já está oculto só fecha, sem pedir motivo.
+insert into public.reports (id, reporter_id, product_id, reason)
+values ('4e000000-0000-0000-0000-000000000018', '40000000-0000-0000-0000-000000000004',
+        '4a000000-0000-0000-0000-000000000001', 'expired');
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select lives_ok($$ select public.admin_moderate_product('4a000000-0000-0000-0000-000000000001', 'hidden') $$,
+  '(d) ocultar um produto já oculto não pede motivo');
+select is(public.admin_resolve_report('4e000000-0000-0000-0000-000000000018', 'hidden'), 1,
+  '(d) resolver como oculto um produto já oculto só fecha');
 reset role;
 
 select * from finish();

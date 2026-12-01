@@ -286,7 +286,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
-  v_t record := private.moderation_texts(p_reason, p_note);
+  v_t record;
   v_current public.moderation_status;
   v_store uuid;
   v_owner uuid;
@@ -294,6 +294,7 @@ begin
   if not (select private.is_admin()) then
     raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
   end if;
+  v_t := private.moderation_texts(p_reason, p_note);
   if p_status is null then
     raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
   end if;
@@ -307,11 +308,11 @@ begin
   if v_owner = v_uid then
     raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
   end if;
-  if p_status = 'hidden' and v_t.reason is null then
-    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
-  end if;
   if v_current = p_status then
     return;
+  end if;
+  if p_status = 'hidden' and v_t.reason is null then
+    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
   end if;
 
   update public.products
@@ -343,7 +344,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := (select auth.uid());
-  v_t record := private.moderation_texts(p_reason, p_note);
+  v_t record;
   v_current public.moderation_status;
   v_store uuid;
   v_owner uuid;
@@ -351,6 +352,7 @@ begin
   if not (select private.is_admin()) then
     raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
   end if;
+  v_t := private.moderation_texts(p_reason, p_note);
   if p_status is null then
     raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
   end if;
@@ -363,11 +365,11 @@ begin
   if v_owner = v_uid then
     raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
   end if;
-  if p_status = 'hidden' and v_t.reason is null then
-    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
-  end if;
   if v_current = p_status then
     return;
+  end if;
+  if p_status = 'hidden' and v_t.reason is null then
+    raise exception using errcode = 'P0001', message = 'REASON_REQUIRED';
   end if;
 
   update public.reviews
@@ -686,6 +688,11 @@ begin
   if r.status <> 'open' then
     raise exception using errcode = 'P0001', message = 'ALREADY_DECIDED';
   end if;
+  -- Ninguém decide uma denúncia sobre a própria loja ou sobre si (como em admin_moderate_*).
+  if r.reported_user_id = v_uid
+     or exists (select 1 from public.stores s where s.id = private.report_store_id(r) and s.owner_id = v_uid) then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
   v_kind := private.report_target_kind(r);
   if p_resolution is null or not (p_resolution = 'no_action'
      or (p_resolution = 'hidden' and v_kind in ('product', 'review'))
@@ -720,8 +727,9 @@ begin
     end if;
     perform private.close_open_reports(v_uid, null, null, r.review_id, null, null, false, 'hidden', v_note);
   elsif p_resolution = 'suspended' then
-    perform public.admin_set_store_suspension(r.store_id, true, p_suspension_reason, p_owner_reason, null);
+    -- Fecha primeiro com a nota interna: a suspensão fecha as abertas da loja sem nota.
     perform private.close_open_reports(v_uid, null, r.store_id, null, null, null, true, 'suspended', v_note);
+    perform public.admin_set_store_suspension(r.store_id, true, p_suspension_reason, p_owner_reason, null);
   else
     perform private.close_open_reports(v_uid, r.product_id,
       case when v_kind in ('store', 'order_store') then r.store_id end, r.review_id, r.reported_user_id,

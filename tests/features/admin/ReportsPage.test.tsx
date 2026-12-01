@@ -163,6 +163,23 @@ describe('ReportsPage (A04, A04b)', () => {
     expect(within(box).getByText(MESSAGES.moderationReasonRequired)).toBeInTheDocument();
   });
 
+  it('o produto já está oculto: resolver não pede motivo e só fecha', async () => {
+    api.getReport.mockResolvedValue(detail({ productStatus: 'hidden' }));
+    api.resolveReport.mockResolvedValue(1);
+    const user = userEvent.setup();
+    mount();
+    const box = await screen.findByRole('region', { name: /Gelado de manga/ });
+    await user.click(within(box).getByRole('radio', { name: 'Ocultar o produto' }));
+    expect(within(box).queryByRole('textbox', { name: 'Motivo para o dono' })).toBeNull();
+    expect(
+      within(box).getByText('Já está oculto. Resolver só fecha as denúncias.'),
+    ).toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Resolver denúncia' }));
+    expect(api.resolveReport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r1', resolution: 'hidden', ownerReason: undefined }),
+    );
+  });
+
   it('«Sem ação» sem nota: erro e foco na nota', async () => {
     const user = userEvent.setup();
     mount();

@@ -178,6 +178,9 @@ function DecisionForm({ r, onResolved }: { r: Detail; onResolved: (id: string) =
   const noteRef = useRef<HTMLTextAreaElement>(null);
 
   const hiding = decision === 'hidden';
+  // Se o alvo já está oculto, «Ocultar» só fecha as denúncias: não há motivo novo para o dono.
+  const alreadyHidden = r.productStatus === 'hidden' || r.review?.status === 'hidden';
+  const askReason = hiding && !alreadyHidden;
   const suspending = decision === 'suspended';
 
   function fail(what: Exclude<Missing, null>) {
@@ -194,7 +197,7 @@ function DecisionForm({ r, onResolved }: { r: Detail; onResolved: (id: string) =
     if (sending) return;
     setFailure(null);
     if (!decision) return fail('decision');
-    if (hiding && !ownerReason.trim()) return fail('reason');
+    if (askReason && !ownerReason.trim()) return fail('reason');
     if (suspending && !suspension) return fail('suspension');
     if (suspending && suspension === 'other' && !ownerReason.trim()) return fail('reason');
     if (decision === 'no_action' && !note.trim()) return fail('note');
@@ -203,7 +206,7 @@ function DecisionForm({ r, onResolved }: { r: Detail; onResolved: (id: string) =
       const n = await resolveReport({
         id: r.id,
         resolution: decision,
-        ownerReason: hiding || suspending ? ownerReason : undefined,
+        ownerReason: askReason || suspending ? ownerReason : undefined,
         suspensionReason: suspending ? (suspension as SuspensionReason) : undefined,
         internalNote: note,
       });
@@ -253,7 +256,11 @@ function DecisionForm({ r, onResolved }: { r: Detail; onResolved: (id: string) =
         )}
       </div>
 
-      {hiding && (
+      {hiding && alreadyHidden && (
+        <p className={cn(hintClass, 'm-0')}>Já está oculto. Resolver só fecha as denúncias.</p>
+      )}
+
+      {askReason && (
         <div className={fieldClass}>
           <label htmlFor={`${id}-reason`} className={labelClass}>
             Motivo para o dono
