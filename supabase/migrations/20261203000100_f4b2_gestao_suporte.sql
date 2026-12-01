@@ -328,3 +328,236 @@ end;
 $$;
 revoke execute on function public.admin_reorder_categories(uuid[]) from public, anon, authenticated;
 grant execute on function public.admin_reorder_categories(uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Suporte (Task 4, A06). Só administradores. As listas nunca devolvem
+--    contactos; os contactos só com motivo, e cada chamada fica registada em
+--    admin_access_log na mesma transação.
+-- ---------------------------------------------------------------------------
+
+-- Pedidos pelo código: prefixo, sem # nem espaços, maiúsculas indiferentes.
+create function public.admin_search_orders(p_q text)
+returns table (
+  id uuid, code text, buyer_name text, store_name text, total_kz integer,
+  status public.order_status, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_q text := upper(regexp_replace(btrim(coalesce(p_q, '')), '^#', ''));
+begin
+  perform private.require_admin();
+  if v_q !~ '^[A-Z0-9]{1,6}$' then
+    return;
+  end if;
+  return query
+    select o.id, o.code::text, o.buyer_display_name, s.name, o.total_kz, o.status, o.created_at
+      from public.orders o
+      join public.stores s on s.id = o.store_id
+     where o.code::text like v_q || '%'
+     order by o.created_at desc, o.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_search_orders(text) from public, anon, authenticated;
+grant execute on function public.admin_search_orders(text) to authenticated;
+
+-- Um pedido para o suporte: o order_json (sem telefones), o histórico, se a
+-- equipa o pode cancelar e os ids do comprador e do dono (para o A06 ligar à
+-- pessoa).
+create function public.admin_get_order(p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_admin();
+  v_order public.orders;
+  v_owner uuid;
+begin
+  select o.* into v_order from public.orders o
+   where o.code = private.normalize_order_code(regexp_replace(btrim(coalesce(p_code, '')), '^#', ''));
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  select s.owner_id into v_owner from public.stores s where s.id = v_order.store_id;
+  return private.order_json(v_order.id, false) || jsonb_build_object(
+    'buyer_id', v_order.buyer_id,
+    'owner_id', v_owner,
+    'can_cancel', v_order.status in ('pending_seller', 'accepted', 'ready_for_handover')
+                  and v_uid is distinct from v_order.buyer_id and v_uid is distinct from v_owner);
+end;
+$$;
+revoke execute on function public.admin_get_order(text) from public, anon, authenticated;
+grant execute on function public.admin_get_order(text) to authenticated;
+
+-- Os pedidos de uma pessoa: os que fez (bought) e os da loja dela (sold).
+create function public.admin_list_user_orders(p_user_id uuid)
+returns table (code text, role text, status public.order_status, total_kz integer, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select o.code::text, case when o.buyer_id = p_user_id then 'bought' else 'sold' end,
+           o.status, o.total_kz, o.created_at
+      from public.orders o
+     where o.buyer_id = p_user_id
+        or o.store_id in (select s.id from public.stores s where s.owner_id = p_user_id)
+     order by o.created_at desc, o.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_list_user_orders(uuid) from public, anon, authenticated;
+grant execute on function public.admin_list_user_orders(uuid) to authenticated;
+
+-- Pessoas pelo nome (2 letras ou mais), sem contactos.
+create function public.admin_search_users(p_q text)
+returns table (
+  id uuid, short_name text, affiliation public.affiliation, store_name text,
+  store_status public.store_status, orders_count integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_q text := public.search_key(coalesce(p_q, ''));
+begin
+  perform private.require_admin();
+  if char_length(v_q) < 2 then
+    raise exception using errcode = 'P0001', message = 'INVALID_FILTER';
+  end if;
+  return query
+    select pr.id, private.short_name(pr.full_name), pr.affiliation, s.name, s.status,
+           (select count(*)::integer from public.orders o where o.buyer_id = pr.id)
+      from public.profiles pr
+      left join public.stores s on s.owner_id = pr.id
+     where public.search_key(pr.full_name) like '%' || v_q || '%'
+     order by pr.full_name, pr.id
+     limit 50;
+end;
+$$;
+revoke execute on function public.admin_search_users(text) from public, anon, authenticated;
+grant execute on function public.admin_search_users(text) to authenticated;
+
+-- Os contactos de uma pessoa, só com motivo. Regista o acesso.
+create function public.admin_get_user_contacts(p_user_id uuid, p_reason text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_admin();
+  v_reason text := private.team_reason(p_reason);
+  v_profile public.profiles;
+  v_result jsonb;
+begin
+  if p_user_id = v_uid then
+    raise exception using errcode = 'P0001', message = 'NOT_ALLOWED';
+  end if;
+  select * into v_profile from public.profiles where id = p_user_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  insert into public.admin_access_log (admin_id, user_id, reason) values (v_uid, p_user_id, v_reason);
+  select jsonb_build_object(
+    'full_name', v_profile.full_name,
+    'email', (select u.email from auth.users u where u.id = p_user_id),
+    'phone', v_profile.phone,
+    'affiliation', v_profile.affiliation,
+    'academic', (select jsonb_build_object('course', a.course, 'curricular_year', a.curricular_year,
+                                           'shift', a.shift, 'class_group', a.class_group)
+                   from public.academic_info a where a.user_id = p_user_id))
+    into v_result;
+  return v_result;
+end;
+$$;
+revoke execute on function public.admin_get_user_contacts(uuid, text) from public, anon, authenticated;
+grant execute on function public.admin_get_user_contacts(uuid, text) to authenticated;
+
+-- Os últimos 20 acessos aos contactos de uma pessoa.
+create function public.admin_list_user_access(p_user_id uuid)
+returns table (admin_name text, reason text, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select private.short_name(pr.full_name), l.reason, l.created_at
+      from public.admin_access_log l
+      left join public.profiles pr on pr.id = l.admin_id
+     where l.user_id = p_user_id
+     order by l.created_at desc, l.id desc
+     limit 20;
+end;
+$$;
+revoke execute on function public.admin_list_user_access(uuid) from public, anon, authenticated;
+grant execute on function public.admin_list_user_access(uuid) to authenticated;
+
+-- As notificações de pedido dizem quem cancelou (a equipa tem o seu texto).
+-- As colunas de saída mudam: drop e create (corpo do F4b1 mais a coluna).
+drop function public.list_my_notifications(timestamptz, uuid, integer);
+create function public.list_my_notifications(
+  p_cursor_at timestamptz default null, p_cursor_id uuid default null, p_limit integer default 20)
+returns table (
+  id uuid,
+  type public.notification_type,
+  order_id uuid,
+  order_code text,
+  store_id uuid,
+  store_name text,
+  store_slug text,
+  for_seller boolean,
+  buyer_display_name text,
+  product_id uuid,
+  product_name text,
+  order_cancelled_by public.order_party,
+  read_at timestamptz,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.require_user();
+  v_limit integer := greatest(1, least(coalesce(p_limit, 20), 50));
+begin
+  if (p_cursor_at is null) <> (p_cursor_id is null) then
+    raise exception using errcode = 'P0001', message = 'INVALID_CURSOR';
+  end if;
+  return query
+    select n.id, n.type, n.order_id, o.code::text, n.store_id, s.name, s.slug,
+           coalesce(o.id is not null and s.owner_id = v_uid, false), o.buyer_display_name,
+           n.product_id, p.name, o.cancelled_by, n.read_at, n.created_at
+      from public.notifications n
+      left join public.orders o on o.id = n.order_id
+      left join public.stores s on s.id = coalesce(n.store_id, o.store_id)
+      left join public.products p on p.id = n.product_id
+     where n.user_id = v_uid
+       and (p_cursor_at is null or (n.created_at, n.id) < (p_cursor_at, p_cursor_id))
+     order by n.created_at desc, n.id desc
+     limit v_limit;
+end;
+$$;
+revoke execute on function public.list_my_notifications(timestamptz, uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_my_notifications(timestamptz, uuid, integer) to authenticated;

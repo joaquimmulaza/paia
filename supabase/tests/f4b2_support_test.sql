@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(52);
+select plan(86);
 
 delete from public.admin_access_log;
 -- Os testes não dependem do seed (o rollback final repõe-no).
@@ -292,6 +292,85 @@ set local role anon;
 select is((select count(*)::integer from public.categories where slug = 'doces'), 0, '(c) escondida: sai do catálogo');
 select is(public.is_listed_product('4a000000-0000-0000-0000-000000000003'), true, '(c) os produtos dela continuam visíveis');
 reset role;
+
+-- ===========================================================================
+-- (d) Leituras do suporte e contactos com motivo (Task 4).
+-- ===========================================================================
+update public.orders set code = 'AB2CD3' where id = '4c000000-0000-0000-0000-000000000001';
+update public.profiles set full_name = 'Carla Teixeira' where id = '40000000-0000-0000-0000-000000000003';
+update public.profiles set full_name = 'Ana Duarte' where id = '40000000-0000-0000-0000-000000000001';
+create temp table c7 as select code::text as code from public.orders where id = '4c000000-0000-0000-0000-000000000007';
+grant select on c7 to authenticated;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select * from public.admin_search_orders('AB') $$, 'P0001', 'NOT_ALLOWED', '(d) pedidos: só administradores');
+select throws_ok($$ select public.admin_get_order('AB2CD3') $$, 'P0001', 'NOT_ALLOWED', '(d) pedido: só administradores');
+select throws_ok($$ select * from public.admin_list_user_orders('40000000-0000-0000-0000-000000000001') $$,
+  'P0001', 'NOT_ALLOWED', '(d) pedidos de uma pessoa: só administradores');
+select throws_ok($$ select * from public.admin_search_users('ana') $$, 'P0001', 'NOT_ALLOWED', '(d) pessoas: só administradores');
+select throws_ok($$ select public.admin_get_user_contacts('40000000-0000-0000-0000-000000000001', 'Preciso de falar') $$,
+  'P0001', 'NOT_ALLOWED', '(d) contactos: só administradores');
+select throws_ok($$ select * from public.admin_list_user_access('40000000-0000-0000-0000-000000000001') $$,
+  'P0001', 'NOT_ALLOWED', '(d) acessos: só administradores');
+select throws_ok($$ select * from public.admin_access_log $$, '42501', null, '(d) o registo não se lê diretamente');
+select is((select order_cancelled_by::text from public.list_my_notifications()
+            where order_id = '4c000000-0000-0000-0000-000000000001' limit 1), 'admin',
+  '(d) a notificação diz quem cancelou');
+reset role;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is((select array_agg(code) from public.admin_search_orders('#ab')), array['AB2CD3'], '(d) pesquisa com # e minúsculas');
+select is((select (code, buyer_name, store_name, status)::text from public.admin_search_orders(' AB ')),
+  '(AB2CD3,"Carla T.","Doces da Ana",cancelled)', '(d) pesquisa com espaços; nome curto e loja');
+select is((select count(*)::integer from public.admin_search_orders('a!')), 0, '(d) pesquisa inválida: nada');
+select throws_ok($$ select public.admin_get_order('ZZZZZZ') $$, 'P0001', 'NOT_FOUND', '(d) pedido inexistente');
+select is((public.admin_get_order((select code from c7)) ->> 'can_cancel')::boolean, true, '(d) por aceitar: pode cancelar');
+select is((public.admin_get_order((select code from c7)) ->> 'buyer_id'), '40000000-0000-0000-0000-000000000003',
+  '(d) o pedido liga ao comprador');
+select is((public.admin_get_order((select code from c7)) ->> 'owner_id'), '40000000-0000-0000-0000-000000000001',
+  '(d) e ao dono da loja');
+select is((public.admin_get_order('AB2CD3') ->> 'can_cancel')::boolean, false, '(d) cancelado: não pode cancelar');
+select is((select e ->> 'actor_role' from jsonb_array_elements(public.admin_get_order('AB2CD3') -> 'events') e
+            where e ->> 'type' = 'cancelled'), 'admin', '(d) o histórico mostra a equipa');
+select is((public.admin_get_order((select code from c7)) ?| array['phone', 'email']), false, '(d) o pedido não traz contactos');
+select is((select array_agg(role order by code) from public.admin_list_user_orders('40000000-0000-0000-0000-000000000001')),
+  array['sold', 'sold', 'sold', 'sold'], '(d) os pedidos da loja da pessoa');
+select is((select count(*)::integer from public.admin_list_user_orders('40000000-0000-0000-0000-000000000003') where role = 'bought'),
+  5, '(d) os pedidos que a pessoa fez');
+select throws_ok($$ select * from public.admin_search_users('c') $$, 'P0001', 'INVALID_FILTER', '(d) pessoas: pelo menos 2 letras');
+select is((select (short_name, affiliation)::text from public.admin_search_users('carl')), '("Carla T.",student)',
+  '(d) pessoas pelo nome, sem acentos nem maiúsculas');
+select is((select (store_name, store_status, orders_count)::text from public.admin_search_users('ana du')),
+  '("Doces da Ana",approved,0)', '(d) a loja e o número de pedidos');
+select throws_ok($$ select public.admin_get_user_contacts('40000000-0000-0000-0000-000000000003', '  ') $$,
+  'P0001', 'REASON_REQUIRED', '(d) contactos sem motivo');
+select throws_ok($$ select public.admin_get_user_contacts('40000000-0000-0000-0000-000000000009', 'Ver os meus') $$,
+  'P0001', 'NOT_ALLOWED', '(d) os próprios contactos não');
+select throws_ok($$ select public.admin_get_user_contacts(gen_random_uuid(), 'Pessoa que não existe') $$,
+  'P0001', 'NOT_FOUND', '(d) pessoa inexistente');
+select is((select (j ->> 'full_name', j ->> 'email', j ->> 'phone', j -> 'academic' ->> 'course')::text
+             from (select public.admin_get_user_contacts('40000000-0000-0000-0000-000000000003', ' Pedido   preso ') j) x),
+  '("Carla Teixeira",f4.carla@exemplo.test,912345678,"Curso de exemplo")', '(d) os contactos com motivo');
+select is((public.admin_get_user_contacts('40000000-0000-0000-0000-000000000004', 'Contactar a docente') -> 'academic'),
+  'null'::jsonb, '(d) sem dados académicos fora dos estudantes');
+select is((select count(*)::integer from public.admin_list_user_access('40000000-0000-0000-0000-000000000003')), 1,
+  '(d) um acesso registado');
+select lives_ok($$ select public.admin_get_user_contacts('40000000-0000-0000-0000-000000000003', 'Segunda vez') $$,
+  '(d) cada chamada regista');
+select is((select (admin_name, reason)::text from public.admin_list_user_access('40000000-0000-0000-0000-000000000003') limit 1),
+  '("Pessoa T.","Segunda vez")', '(d) quem, porquê, o mais recente primeiro');
+reset role;
+select is((select count(*)::integer from public.admin_access_log where user_id = '40000000-0000-0000-0000-000000000003'
+             and admin_id = '40000000-0000-0000-0000-000000000009'), 2, '(d) duas linhas no registo');
+select is((select reason from public.admin_access_log order by id limit 1), 'Pedido preso', '(d) o motivo normalizado');
+select is((select count(*)::integer from information_schema.parameters p
+             join information_schema.routines r on r.specific_name = p.specific_name
+            where r.routine_schema = 'public'
+              and r.routine_name in ('admin_search_orders', 'admin_list_user_orders', 'admin_search_users', 'admin_list_user_access')
+              and p.parameter_mode = 'OUT' and p.parameter_name in ('phone', 'email', 'full_name')), 0,
+  '(d) as listas não devolvem contactos');
 
 select * from finish();
 rollback;

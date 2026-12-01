@@ -607,6 +607,9 @@ isOneToOne: true
 "admin_decide_store":
 { Args: { "p_checklist": Json,"p_decision": Database["public"]['Enums']["store_decision"],"p_expected_submitted_at": string,"p_message": string,"p_store_id": string }; Returns: Database["public"]['Enums']["store_status"]
                            },
+"admin_get_order":
+{ Args: { "p_code": string }; Returns: Json
+                           },
 "admin_get_report":
 { Args: { "p_id": string }; Returns: Json
                            },
@@ -614,6 +617,9 @@ isOneToOne: true
 { Args: { "p_store_id": string }; Returns: {
               "category_name": string,"cover_path": string,"description": string,"id": string,"logo_path": string,"name": string,"owner_affiliation": Database["public"]['Enums']["affiliation"],"owner_created_at": string,"owner_name": string,"slug": string,"status": Database["public"]['Enums']["store_status"],"submitted_at": string
             }[]
+                           },
+"admin_get_user_contacts":
+{ Args: { "p_reason": string,"p_user_id": string }; Returns: Json
                            },
 "admin_list_categories":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -655,6 +661,16 @@ isOneToOne: true
               "id": string,"name": string,"open_reports": number,"orders_30d": number,"owner_name": string,"products_count": number,"slug": string,"status": Database["public"]['Enums']["store_status"]
             }[]
                            },
+"admin_list_user_access":
+{ Args: { "p_user_id": string }; Returns: {
+              "admin_name": string,"created_at": string,"reason": string
+            }[]
+                           },
+"admin_list_user_orders":
+{ Args: { "p_user_id": string }; Returns: {
+              "code": string,"created_at": string,"role": string,"status": Database["public"]['Enums']["order_status"],"total_kz": number
+            }[]
+                           },
 "admin_moderate_product":
 { Args: { "p_id": string,"p_note"?: string,"p_reason"?: string,"p_status": Database["public"]['Enums']["moderation_status"] }; Returns: undefined
                            },
@@ -678,6 +694,16 @@ isOneToOne: true
                            },
 "admin_save_store_feature":
 { Args: { "p_ends_at": string,"p_id": string,"p_note": string,"p_position": number,"p_starts_at": string,"p_store_id": string }; Returns: string
+                           },
+"admin_search_orders":
+{ Args: { "p_q": string }; Returns: {
+              "buyer_name": string,"code": string,"created_at": string,"id": string,"status": Database["public"]['Enums']["order_status"],"store_name": string,"total_kz": number
+            }[]
+                           },
+"admin_search_users":
+{ Args: { "p_q": string }; Returns: {
+              "affiliation": Database["public"]['Enums']["affiliation"],"id": string,"orders_count": number,"short_name": string,"store_name": string,"store_status": Database["public"]['Enums']["store_status"]
+            }[]
                            },
 "admin_set_category_visible":
 { Args: { "p_id": string,"p_visible": boolean }; Returns: undefined
@@ -782,7 +808,7 @@ isOneToOne: true
                            },
 "list_my_notifications":
 { Args: { "p_cursor_at"?: string,"p_cursor_id"?: string,"p_limit"?: number }; Returns: {
-              "buyer_display_name": string,"created_at": string,"for_seller": boolean,"id": string,"order_code": string,"order_id": string,"product_id": string,"product_name": string,"read_at": string,"store_id": string,"store_name": string,"store_slug": string,"type": Database["public"]['Enums']["notification_type"]
+              "buyer_display_name": string,"created_at": string,"for_seller": boolean,"id": string,"order_cancelled_by": Database["public"]['Enums']["order_party"],"order_code": string,"order_id": string,"product_id": string,"product_name": string,"read_at": string,"store_id": string,"store_name": string,"store_slug": string,"type": Database["public"]['Enums']["notification_type"]
             }[]
                            },
 "list_my_orders":
