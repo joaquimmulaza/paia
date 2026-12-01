@@ -10,7 +10,9 @@
 - **Plano:** `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` (10 tarefas), aprovado pelo responsável em 2026-12-01. Execução nativa (`superpowers:executing-plans`), com uma revisão final do branch.
 - **Feito no F4a (branch `claude/nifty-heisenberg-03uoiz`):** as 10 tarefas do plano, commits `f4a16fc..HEAD` (ver `docs/estado/historico.md`). Desenhos do Lote 7 e X04 aprovados pelo responsável em 2026-12-01, com as duas propostas (aviso neutro ao apagar um produto; legendas «Mau» e «Razoável»). `npm run verify` 10/10 na sessão: 1179 Vitest, 1119 pgTAP, 17 ponta a ponta.
 - **Revisão final do F4a (2026-12-01, revisor opus):** 0 Critical, 0 Important, «pronto para merge»; 6 Minor adiados em `docs/estado/pendentes.md` («Do F4a»).
-- **Tarefa seguinte:** merge do F4a em `main` e migração `20261201000000_f4a_confianca.sql` no remoto, **só com autorização do responsável** (de preferência em sequência com o F4b). Depois, o F4b · Administração (brainstorming, spec e plano).
+- **F4a em `main` (PR #7, `d298d35`)**; a migração do F4a ainda **não** está no remoto (vai com a do F4b1, com autorização).
+- **F4b em duas partes** (decisão do responsável, 2026-12-01): F4b1 · Moderação (A02, A03, A04) e F4b2 · Gestão e suporte (A05, A06, cancelar pedidos, dados pessoais com motivo).
+- **Tarefa seguinte:** o responsável aprova o spec do F4b1 (`docs/superpowers/specs/2026-12-01-f4b1-moderacao-design.md`); depois, o plano.
 - **Autorização do responsável (2026-12-01):** plano do F4a aprovado; push autorizado em geral para o branch da sessão `claude/nifty-heisenberg-03uoiz` (não vale para `main` nem para o Supabase remoto, que continuam a pedir autorização a cada ação).
 - **Trabalho a meio:** nenhum.
 - **Branches:** `main` tem F0–F3, o «confirmar o email» e os ícones da PWA. `claude/nifty-heisenberg-03uoiz` (a partir de `main` em `152d0ad`) tem o spec do F4a. Os branches das fases anteriores já estão em `main` e não se escreve mais neles.
@@ -30,7 +32,7 @@
 | F1 · Catálogo | Feita, em main | `docs/superpowers/plans/2026-11-26-f1-catalogo.md` |
 | F2 · Vender | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f2-vender.md` |
 | F3 · Pedidos | Feita, em main e online | `docs/superpowers/plans/2026-11-28-f3-pedidos.md` |
-| F4 · Confiança | F4a em desenho; F4b por desenhar | — |
+| F4 · Confiança | F4a em main (migração por aplicar no remoto); F4b1 em desenho; F4b2 por desenhar | `docs/superpowers/plans/2026-12-01-f4a-avaliacoes-denuncias.md` |
 | F5 · PWA e piloto | Por planear (ícones já feitos) | — |
 
 Os planos das fases feitas são histórico: não precisas de os ler para continuar.
