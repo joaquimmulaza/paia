@@ -100,7 +100,8 @@ export const MESSAGES = {
   locationLocked: 'O local já não pode mudar: o pedido está pronto para entregar.',
   reasonRequired: 'Escolhe o motivo para cancelar.',
   storeNotAcceptingOrders: 'Esta loja não está a aceitar pedidos agora.',
-  productHasOrders: 'Este produto já teve pedidos. Oculta-o em vez de o apagar.',
+  /** O mesmo para um produto com pedidos ou com denúncias (não revela a denúncia; X04). */
+  productHasOrders: 'Este produto já não se pode apagar. Oculta-o.',
   // F4a · Avaliações e denúncias (folha X04).
   alreadyReviewed: 'Já avaliaste este pedido.',
   reviewWindowClosed:

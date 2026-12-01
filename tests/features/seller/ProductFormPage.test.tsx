@@ -413,7 +413,7 @@ describe('ProductFormPage, editar produto (V06b)', () => {
     expect(toast.success).toHaveBeenCalledWith('Produto apagado.', expect.anything());
   });
 
-  it('um produto que já teve pedidos não se apaga: mostra o texto da X03 junto a «Apagar»', async () => {
+  it('um produto com pedidos ou denúncias não se apaga: mostra o texto da X04 junto a «Apagar»', async () => {
     const user = userEvent.setup({ delay: null });
     sellerApi.deleteProduct.mockRejectedValue(
       new RpcError(MESSAGES.productHasOrders, 'PRODUCT_HAS_ORDERS', 'p1'),
@@ -423,7 +423,7 @@ describe('ProductFormPage, editar produto (V06b)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Apagar «Pudim (fatia)»?' });
     await user.click(within(dialog).getByRole('button', { name: 'Apagar produto' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Este produto já teve pedidos. Oculta-o em vez de o apagar.',
+      'Este produto já não se pode apagar. Oculta-o.',
     );
     expect(router.state.location.pathname).toBe('/vender/produtos/p1');
   });

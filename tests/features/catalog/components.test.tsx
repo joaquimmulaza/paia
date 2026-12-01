@@ -13,7 +13,6 @@ import { NotificationsButton } from '@/features/catalog/components/Notifications
 import { ProductCard } from '@/features/catalog/components/ProductCard';
 import { ProductPhoto } from '@/features/catalog/components/ProductPhoto';
 import { ApprovedStoreTag, PromotedTag } from '@/features/catalog/components/PromotedTag';
-import { ReportLink } from '@/features/catalog/components/ReportLink';
 import { SearchField } from '@/features/catalog/components/SearchField';
 import { StoreCard } from '@/features/catalog/components/StoreCard';
 import { StoreLink } from '@/features/catalog/components/StoreLink';
@@ -180,18 +179,6 @@ describe('ações de fases seguintes', () => {
       'href',
       '/notificacoes',
     );
-  });
-
-  it('ReportLink de produto mostra «Disponível em breve»', async () => {
-    const user = userEvent.setup();
-    wrap(<ReportLink kind="produto" />);
-    await user.click(screen.getByRole('button', { name: 'Denunciar produto' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
-  });
-
-  it('ReportLink de loja diz «Denunciar loja»', () => {
-    wrap(<ReportLink kind="loja" />);
-    expect(screen.getByRole('button', { name: 'Denunciar loja' })).toBeInTheDocument();
   });
 });
 

@@ -5,7 +5,8 @@ import { useParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
 import { PageShell } from '@/components/paia/PageShell';
 import { Button } from '@/components/ui/button';
-import { useAddToCartAction } from '@/features/cart/use-add-to-cart';
+import { useAddToCartAction, useOwnStoreSlug } from '@/features/cart/use-add-to-cart';
+import { ReportButton } from '@/features/reports/ReportButton';
 import { formatKz } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { cn, focusRing } from '@/lib/utils';
@@ -15,7 +16,6 @@ import { CatalogSkeleton } from './components/CatalogSkeleton';
 import { LoadError } from './components/LoadError';
 import { isNotFound, NotFoundState } from './components/NotFoundState';
 import { ProductPhoto } from './components/ProductPhoto';
-import { ReportLink } from './components/ReportLink';
 import { StoreLink } from './components/StoreLink';
 import { formatRating, ratingCount } from './components/store-text';
 import { tagClass } from './components/tag-styles';
@@ -150,6 +150,7 @@ function BuyBar({ product }: { product: ProductDetail }) {
 
 function ProductView({ product }: { product: ProductDetail }) {
   const descriptionId = useId();
+  const ownSlug = useOwnStoreSlug();
   const stock = stockLabel(product.stock);
   const soldOut = stock.kind === 'soldout';
   return (
@@ -216,7 +217,15 @@ function ProductView({ product }: { product: ProductDetail }) {
         <p className="m-0">{DELIVERY_NOTICE}</p>
       </div>
 
-      <ReportLink kind="produto" />
+      {ownSlug !== product.storeSlug && (
+        <ReportButton
+          audience="product"
+          kind="product"
+          id={product.id}
+          label="Denunciar produto"
+          target={`${product.name} · ${product.storeName}`}
+        />
+      )}
     </>
   );
 }

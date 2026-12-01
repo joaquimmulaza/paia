@@ -107,7 +107,7 @@ describe('códigos do carrinho e dos pedidos (X03)', () => {
     ['LOCATION_NOT_AGREED', 'Primeiro combinem o local. Depois marca como pronto.'],
     ['LOCATION_LOCKED', 'O local já não pode mudar: o pedido está pronto para entregar.'],
     ['REASON_REQUIRED', 'Escolhe o motivo para cancelar.'],
-    ['PRODUCT_HAS_ORDERS', 'Este produto já teve pedidos. Oculta-o em vez de o apagar.'],
+    ['PRODUCT_HAS_ORDERS', 'Este produto já não se pode apagar. Oculta-o.'],
     ['INVALID_FILTER', GENERIC],
     ['INVALID_INPUT', GENERIC],
   ])('translateDbError(%s)', (code, expected) => {

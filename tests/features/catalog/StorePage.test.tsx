@@ -15,8 +15,14 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/features/catalog/api', () => api);
 // Visitante: o carrinho e o «Adicionar» não pedem nada à base.
-vi.mock('@/features/auth/AuthProvider', () => ({
-  useAuth: () => ({ session: null, loading: false }),
+const auth = vi.hoisted(() => ({
+  state: { session: null as null | { user: { id: string } }, loading: false },
+}));
+vi.mock('@/features/auth/AuthProvider', () => ({ useAuth: () => auth.state }));
+const seller = vi.hoisted(() => ({ getMyStore: vi.fn() }));
+vi.mock('@/features/seller/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/seller/api')>()),
+  ...seller,
 }));
 
 import { StorePage } from '@/features/catalog/StorePage';
@@ -71,6 +77,7 @@ function renderStore(entries: string[] = ['/loja/doces-da-ana']) {
       },
       { path: '/explorar', element: <p>Página Explorar</p> },
       { path: '/lojas', element: <p>Página Lojas</p> },
+      { path: '/entrar', element: <p>Página Entrar</p> },
     ],
     entries,
   );
@@ -82,6 +89,8 @@ async function ready() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.state = { session: null, loading: false };
+  seller.getMyStore.mockResolvedValue(null);
   api.getStore.mockResolvedValue(storeDetail());
   api.searchProducts.mockResolvedValue({ items: FOUR, next: null });
   window.history.replaceState(null, '');
@@ -158,7 +167,7 @@ describe('StorePage (C04), conteúdo', () => {
     );
   });
 
-  it('o cabeçalho tem «Voltar» e o carrinho; «Denunciar loja» mostra «Disponível em breve»', async () => {
+  it('o cabeçalho tem «Voltar» e o carrinho; «Denunciar loja» leva o visitante a entrar', async () => {
     const user = userEvent.setup({ delay: null });
     renderStore();
     await ready();
@@ -169,7 +178,18 @@ describe('StorePage (C04), conteúdo', () => {
       '/carrinho',
     );
     await user.click(screen.getByRole('button', { name: 'Denunciar loja' }));
-    expect(await screen.findByText('Disponível em breve')).toBeInTheDocument();
+    expect(await screen.findByText('Página Entrar')).toBeInTheDocument();
+  });
+
+  it('na própria loja não há «Denunciar loja»', async () => {
+    auth.state = { session: { user: { id: 'u1' } }, loading: false };
+    seller.getMyStore.mockResolvedValue({ id: 's1', slug: 'doces-da-ana', status: 'approved' });
+    renderStore();
+    await ready();
+    await waitFor(() => expect(seller.getMyStore).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Denunciar loja' })).not.toBeInTheDocument(),
+    );
   });
 });
 

@@ -1,4 +1,6 @@
 // Ecrã C04 · Página da loja.
+import { useOwnStoreSlug } from '@/features/cart/use-add-to-cart';
+import { ReportButton } from '@/features/reports/ReportButton';
 import { useId, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppHeader } from '@/components/paia/AppHeader';
@@ -14,7 +16,6 @@ import { EmptyState } from './components/EmptyState';
 import { LoadError } from './components/LoadError';
 import { isNotFound, NotFoundState } from './components/NotFoundState';
 import { ProductCard } from './components/ProductCard';
-import { ReportLink } from './components/ReportLink';
 import { formatRating, ratingCount, storeInitials } from './components/store-text';
 import { publicImageUrl } from './labels';
 import { useProducts, useStore } from './queries';
@@ -191,6 +192,7 @@ export function StorePage() {
   }
 
   const data = store.data;
+  const ownSlug = useOwnStoreSlug();
   return (
     <PageShell
       nav="lojas"
@@ -208,9 +210,15 @@ export function StorePage() {
         <>
           <StoreHeader store={data} />
           <StoreProducts store={data} />
-          {/* Avaliações (C04): só aparecem quando existem. As linhas de avaliação chegam em F4,
-              e até lá a secção fica de fora, mesmo com `rating`. */}
-          <ReportLink kind="loja" />
+          {ownSlug !== data.slug && (
+            <ReportButton
+              audience="store"
+              kind="store"
+              id={data.id}
+              label="Denunciar loja"
+              target={data.name}
+            />
+          )}
         </>
       )}
     </PageShell>
