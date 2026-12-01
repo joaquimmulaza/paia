@@ -615,6 +615,11 @@ isOneToOne: true
               "category_name": string,"cover_path": string,"description": string,"id": string,"logo_path": string,"name": string,"owner_affiliation": Database["public"]['Enums']["affiliation"],"owner_created_at": string,"owner_name": string,"slug": string,"status": Database["public"]['Enums']["store_status"],"submitted_at": string
             }[]
                            },
+"admin_list_categories":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": string,"is_visible": boolean,"name": string,"position": number,"products_count": number,"slug": string,"stores_count": number
+            }[]
+                           },
 "admin_list_moderation_products":
 { Args: { "p_filter": string,"p_q"?: string }; Returns: {
               "id": string,"moderation_reason": string,"moderation_status": Database["public"]['Enums']["moderation_status"],"name": string,"open_reports": number,"price_kz": number,"store_name": string,"top_reason": Database["public"]['Enums']["report_reason"]
@@ -659,14 +664,23 @@ isOneToOne: true
 "admin_remove_store_feature":
 { Args: { "p_id": string }; Returns: undefined
                            },
+"admin_reorder_categories":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
+                           },
 "admin_reorder_store_features":
 { Args: { "p_ids": (string)[] }; Returns: undefined
                            },
 "admin_resolve_report":
 { Args: { "p_id": string,"p_internal_note"?: string,"p_owner_reason"?: string,"p_resolution": Database["public"]['Enums']["report_resolution"],"p_suspension_reason"?: Database["public"]['Enums']["suspension_reason"] }; Returns: number
                            },
+"admin_save_category":
+{ Args: { "p_id": string,"p_name": string }; Returns: string
+                           },
 "admin_save_store_feature":
 { Args: { "p_ends_at": string,"p_id": string,"p_note": string,"p_position": number,"p_starts_at": string,"p_store_id": string }; Returns: string
+                           },
+"admin_set_category_visible":
+{ Args: { "p_id": string,"p_visible": boolean }; Returns: undefined
                            },
 "admin_set_store_feature_active":
 { Args: { "p_active": boolean,"p_id": string }; Returns: undefined

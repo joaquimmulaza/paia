@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(28);
+select plan(52);
 
 delete from public.admin_access_log;
 -- Os testes não dependem do seed (o rollback final repõe-no).
@@ -234,6 +234,64 @@ select is((select prosecdef from pg_proc where oid = 'public.admin_cancel_order(
   true, '(b) SECURITY DEFINER');
 select is((select proconfig from pg_proc where oid = 'public.admin_cancel_order(uuid, text, public.order_status)'::regprocedure),
   array['search_path=""'], '(b) search_path vazio');
+
+-- ===========================================================================
+-- (c) Categorias (Task 3). As 8 da migração do F1; os 3 produtos e as 3
+-- lojas da preparação são de «Doces».
+-- ===========================================================================
+create temp table cat_ids (k text primary key, id uuid);
+grant select, insert on cat_ids to authenticated;
+insert into cat_ids select slug, id from public.categories;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select throws_ok($$ select * from public.admin_list_categories() $$, 'P0001', 'NOT_ALLOWED', '(c) lista: só administradores');
+select throws_ok($$ select public.admin_save_category(null, 'Livros') $$, 'P0001', 'NOT_ALLOWED', '(c) guardar: só administradores');
+select throws_ok($$ select public.admin_set_category_visible((select id from cat_ids where k = 'doces'), false) $$,
+  'P0001', 'NOT_ALLOWED', '(c) esconder: só administradores');
+select throws_ok($$ select public.admin_reorder_categories(array[]::uuid[]) $$, 'P0001', 'NOT_ALLOWED', '(c) ordenar: só administradores');
+reset role;
+
+select pg_temp.as_user('40000000-0000-0000-0000-000000000009');
+set local role authenticated;
+select is((select count(*)::integer from public.admin_list_categories()), 8, '(c) todas as categorias');
+select is((select (products_count, stores_count, is_visible)::text from public.admin_list_categories() where slug = 'doces'),
+  '(3,3,t)', '(c) produtos e lojas de cada categoria');
+select throws_ok($$ select public.admin_save_category(null, 'doces') $$, 'P0001', 'NAME_TAKEN', '(c) nome repetido sem contar maiúsculas');
+select throws_ok($$ select public.admin_save_category(null, '   ') $$, 'P0001', 'NAME_REQUIRED', '(c) nome vazio');
+select throws_ok($$ select public.admin_save_category(null, repeat('a', 41)) $$, 'P0001', 'INVALID_TEXT', '(c) nome com mais de 40');
+insert into cat_ids values ('livros', public.admin_save_category(null, '  Livros e   cadernos '));
+insert into cat_ids values ('doces2', public.admin_save_category(null, 'Doces!'));
+select throws_ok($$ select public.admin_save_category(gen_random_uuid(), 'Outra') $$, 'P0001', 'NOT_FOUND', '(c) categoria inexistente');
+select throws_ok($$ select public.admin_save_category((select id from cat_ids where k = 'doces'), 'Salgados') $$,
+  'P0001', 'NAME_TAKEN', '(c) mudar para um nome que já existe');
+select lives_ok($$ select public.admin_save_category((select id from cat_ids where k = 'doces'), 'Doces e bolos') $$,
+  '(c) mudar o nome');
+select lives_ok($$ select public.admin_set_category_visible((select id from cat_ids where k = 'doces'), false) $$,
+  '(c) esconder');
+select throws_ok($$ select public.admin_set_category_visible(gen_random_uuid(), false) $$, 'P0001', 'NOT_FOUND', '(c) esconder: inexistente');
+select throws_ok($$ select public.admin_reorder_categories((select array_agg(id) from cat_ids where k <> 'livros')) $$,
+  'P0001', 'INVALID_INPUT', '(c) ordenar: falta uma');
+select throws_ok($$ select public.admin_reorder_categories((select array_agg(id) from cat_ids) || (select id from cat_ids where k = 'doces')) $$,
+  'P0001', 'INVALID_INPUT', '(c) ordenar: repetida');
+select throws_ok($$ select public.admin_reorder_categories((select array_agg(id) from cat_ids) || gen_random_uuid()) $$,
+  'P0001', 'INVALID_INPUT', '(c) ordenar: uma a mais');
+select lives_ok($$ select public.admin_reorder_categories((select array_agg(id order by k desc) from cat_ids)) $$,
+  '(c) ordenar: a lista completa');
+reset role;
+
+select is((select (name, slug, is_visible)::text from public.categories where id = (select id from cat_ids where k = 'livros')),
+  '("Livros e cadernos",livros-e-cadernos,t)', '(c) nova: nome normalizado, slug do nome, visível');
+select is((select slug from public.categories where id = (select id from cat_ids where k = 'doces2')), 'doces-2',
+  '(c) slug ocupado: sufixo');
+select is((select (name, slug)::text from public.categories where id = (select id from cat_ids where k = 'doces')),
+  '("Doces e bolos",doces)', '(c) mudar o nome mantém o slug');
+select is((select array_agg(position order by k desc) from cat_ids join public.categories c using (id)),
+  array[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], '(c) a ordem gravada');
+set local role anon;
+select is((select count(*)::integer from public.categories where slug = 'doces'), 0, '(c) escondida: sai do catálogo');
+select is(public.is_listed_product('4a000000-0000-0000-0000-000000000003'), true, '(c) os produtos dela continuam visíveis');
+reset role;
 
 select * from finish();
 rollback;

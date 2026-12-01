@@ -197,3 +197,134 @@ end;
 $$;
 revoke execute on function public.admin_cancel_order(uuid, text, public.order_status) from public, anon, authenticated;
 grant execute on function public.admin_cancel_order(uuid, text, public.order_status) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 3. Categorias (Task 3, A05). Só administradores. Nunca se apagam: uma
+--    categoria escondida sai do Início e dos filtros, mas os produtos e as
+--    lojas que a usam continuam visíveis. O slug nasce do nome e não muda
+--    (os endereços ?categoria= mantêm-se).
+-- ---------------------------------------------------------------------------
+create function public.admin_list_categories()
+returns table (
+  id uuid, name text, slug text, "position" integer, is_visible boolean,
+  products_count integer, stores_count integer)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select c.id, c.name, c.slug, c.position, c.is_visible,
+           (select count(*)::integer from public.products p where p.category_id = c.id),
+           (select count(*)::integer from public.stores s where s.category_id = c.id)
+      from public.categories c
+     order by c.position, c.name;
+end;
+$$;
+revoke execute on function public.admin_list_categories() from public, anon, authenticated;
+grant execute on function public.admin_list_categories() to authenticated;
+
+-- Cria (p_id nulo, no fim da ordem) ou muda o nome. Devolve o id.
+create function public.admin_save_category(p_id uuid, p_name text)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_name text := nullif(private.normalize_text(p_name), '');
+  v_base text;
+  v_slug text;
+  v_n integer := 2;
+  v_id uuid;
+begin
+  perform private.require_admin();
+  if v_name is null then
+    raise exception using errcode = 'P0001', message = 'NAME_REQUIRED';
+  end if;
+  if char_length(v_name) > 40 or v_name ~ '[[:cntrl:]]' then
+    raise exception using errcode = 'P0001', message = 'INVALID_TEXT';
+  end if;
+  -- Uma de cada vez: o nome único e a posição no fim não correm em paralelo.
+  perform pg_advisory_xact_lock(hashtext('public.categories:admin'));
+  if p_id is not null and not exists (select 1 from public.categories c where c.id = p_id) then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+  if exists (select 1 from public.categories c where lower(c.name) = lower(v_name) and c.id is distinct from p_id) then
+    raise exception using errcode = 'P0001', message = 'NAME_TAKEN';
+  end if;
+
+  if p_id is not null then
+    update public.categories set name = v_name where id = p_id;
+    return p_id;
+  end if;
+
+  v_base := private.store_slug_base(v_name);
+  if char_length(v_base) < 2 then
+    v_base := 'categoria';
+  end if;
+  v_slug := v_base;
+  while exists (select 1 from public.categories c where c.slug = v_slug) loop
+    v_slug := left(v_base, 40 - char_length('-' || v_n)) || '-' || v_n;
+    v_n := v_n + 1;
+  end loop;
+  insert into public.categories (name, slug, position)
+  values (v_name, v_slug, coalesce((select max(c.position) + 1 from public.categories c), 0))
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+revoke execute on function public.admin_save_category(uuid, text) from public, anon, authenticated;
+grant execute on function public.admin_save_category(uuid, text) to authenticated;
+
+create function public.admin_set_category_visible(p_id uuid, p_visible boolean)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_admin();
+  if p_visible is null then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  update public.categories set is_visible = p_visible where id = p_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'NOT_FOUND';
+  end if;
+end;
+$$;
+revoke execute on function public.admin_set_category_visible(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.admin_set_category_visible(uuid, boolean) to authenticated;
+
+-- A ordem completa: todas as categorias, uma vez cada (como os destaques).
+create function public.admin_reorder_categories(p_ids uuid[])
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[] := coalesce(p_ids, '{}');
+begin
+  perform private.require_admin();
+  perform pg_advisory_xact_lock(hashtext('public.categories:admin'));
+  if cardinality(v_ids) <> (select count(distinct x) from unnest(v_ids) x)
+     or exists (select x from unnest(v_ids) x except select c.id from public.categories c)
+     or exists (select c.id from public.categories c except select x from unnest(v_ids) x) then
+    raise exception using errcode = 'P0001', message = 'INVALID_INPUT';
+  end if;
+  update public.categories c
+     set position = (o.ord - 1)::integer
+    from unnest(v_ids) with ordinality as o(id, ord)
+   where c.id = o.id and c.position is distinct from (o.ord - 1)::integer;
+end;
+$$;
+revoke execute on function public.admin_reorder_categories(uuid[]) from public, anon, authenticated;
+grant execute on function public.admin_reorder_categories(uuid[]) to authenticated;
