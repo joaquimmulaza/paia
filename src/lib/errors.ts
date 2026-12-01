@@ -113,6 +113,10 @@ export const MESSAGES = {
   reportRateLimited: 'Fizeste muitas denúncias hoje. Tenta outra vez amanhã.',
   reportTargetGone: 'Isto já não está disponível.',
   reportNotAllowed: 'Já não podes denunciar isto.',
+  // F4b1 · Moderação (folha X05).
+  noteRequired: 'Escreve uma nota interna a explicar a decisão.',
+  reportAlreadyDecided: 'Outra pessoa da equipa já decidiu isto. Atualizámos a lista.',
+  moderationReasonRequired: 'Escreve o motivo que o dono vai ver.',
   /** `mb` com vírgula decimal quando não é inteiro (por exemplo 16,3). */
   imageTooLarge: (mb: number) =>
     `A imagem tem ${Number.isInteger(mb) ? mb : mb.toFixed(1).replace('.', ',')} MB. Escolhe uma com até 15 MB.`,
@@ -187,6 +191,8 @@ const DB_BY_CODE: Record<string, string> = {
   ALREADY_REPORTED: MESSAGES.alreadyReported,
   INVALID_REASON: MESSAGES.invalidReason,
   DESCRIPTION_REQUIRED: MESSAGES.descriptionRequired,
+  NOTE_REQUIRED: MESSAGES.noteRequired,
+  INVALID_RESOLUTION: MESSAGES.generic,
   // Só aparecem por erro de programação: texto genérico, mas são códigos conhecidos.
   INVALID_FILTER: MESSAGES.generic,
   INVALID_INPUT: MESSAGES.generic,
@@ -209,12 +215,20 @@ const REPORT_BY_CODE: Record<string, string> = {
   NOT_ALLOWED: MESSAGES.reportNotAllowed,
 };
 
+/** Na moderação (A02–A04): outra pessoa decidiu primeiro, ou falta o motivo para o dono. */
+const MODERATION_BY_CODE: Record<string, string> = {
+  ALREADY_DECIDED: MESSAGES.reportAlreadyDecided,
+  REASON_REQUIRED: MESSAGES.moderationReasonRequired,
+  MESSAGE_REQUIRED: MESSAGES.moderationReasonRequired,
+};
+
 /** Onde o erro aconteceu, quando o mesmo código tem textos diferentes. */
-export type ErrorContext = 'order' | 'report';
+export type ErrorContext = 'order' | 'report' | 'moderation';
 
 const BY_CONTEXT: Record<ErrorContext, Record<string, string>> = {
   order: ORDER_BY_CODE,
   report: REPORT_BY_CODE,
+  moderation: MODERATION_BY_CODE,
 };
 
 function lookup(table: Record<string, string>, key: string | undefined): string | undefined {

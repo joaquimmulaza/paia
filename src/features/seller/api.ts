@@ -99,6 +99,7 @@ interface DecisionRow {
   decision: StoreDecision['decision'];
   message: string | null;
   created_at: string;
+  suspension_reason?: StoreDecision['suspensionReason'];
 }
 
 export async function getMyStoreDecisions(): Promise<StoreDecision[]> {
@@ -107,6 +108,7 @@ export async function getMyStoreDecisions(): Promise<StoreDecision[]> {
     decision: r.decision,
     message: r.message ?? null,
     createdAt: r.created_at,
+    suspensionReason: r.suspension_reason ?? null,
   }));
 }
 

@@ -26,6 +26,8 @@ export interface StoreDecision {
   decision: 'approved' | 'rejected' | 'suspended' | 'reactivated';
   message: string | null;
   createdAt: string;
+  /** Só nas suspensões (F4b1). */
+  suspensionReason: 'confirmed_reports' | 'forbidden_products' | 'owner_request' | 'other' | null;
 }
 
 export interface SaveStoreInput {
